@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Clase8"
+rootProject.name = "AquaCheck"
 include(":app")
