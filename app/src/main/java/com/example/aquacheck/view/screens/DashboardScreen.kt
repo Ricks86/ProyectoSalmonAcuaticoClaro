@@ -103,32 +103,47 @@ data class DrawerItem(val label: String, val icon: ImageVector)
  * al componente Stateless [DashboardContent].
  *
  * @param repository Repositorio de datos para construir el ViewModel.
- * @param loggedInUser El usuario cuya sesión está activa. Pasado como parámetro
- *        porque ya fue resuelto por [AuthViewModel] antes de navegar aquí.
+ * @param loggedInUser El usuario cuya sesión está activa.
  * @param onLogout Callback que dispara el cierre de sesión y la navegación al Login.
+ * @param onNavigateToPlanner Callback para navegar al Planificador de Inmersiones.
+ * @param onNavigateToHistory Callback para navegar al Historial.
+ * @param onNavigateToReports Callback para navegar a Informes.
+ * @param onNavigateToProfile Callback para navegar al Perfil del usuario.
+ * @param onNavigateToChecklist Callback para navegar al Checklist de un plan específico.
  */
 @Composable
 fun DashboardScreen(
-    repository    : AquaCheckRepository,
-    loggedInUser  : User,
-    onLogout      : () -> Unit
+    repository             : AquaCheckRepository,
+    loggedInUser           : User,
+    onLogout               : () -> Unit,
+    onNavigateToPlanner    : () -> Unit,
+    onNavigateToHistory    : () -> Unit,
+    onNavigateToReports    : () -> Unit,
+    onNavigateToProfile    : () -> Unit,
+    onNavigateToChecklist  : (planId: Int) -> Unit
 ) {
     val viewModel: DashboardViewModel = viewModel(
         factory = DashboardViewModel.Factory(repository, loggedInUser)
     )
 
-    val activePlans  by viewModel.activePlans.collectAsState()
-    val plannedPlans by viewModel.plannedPlans.collectAsState()
+    val activePlans   by viewModel.activePlans.collectAsState()
+    val plannedPlans  by viewModel.plannedPlans.collectAsState()
     val finishedPlans by viewModel.finishedPlans.collectAsState()
 
     DashboardContent(
-        user          = viewModel.loggedInUser,
-        activePlans   = activePlans,
-        plannedPlans  = plannedPlans,
-        finishedPlans = finishedPlans,
-        onLogout      = onLogout
+        user                   = viewModel.loggedInUser,
+        activePlans            = activePlans,
+        plannedPlans           = plannedPlans,
+        finishedPlans          = finishedPlans,
+        onLogout               = onLogout,
+        onNavigateToPlanner    = onNavigateToPlanner,
+        onNavigateToHistory    = onNavigateToHistory,
+        onNavigateToReports    = onNavigateToReports,
+        onNavigateToProfile    = onNavigateToProfile,
+        onNavigateToChecklist  = onNavigateToChecklist
     )
 }
+
 
 // ─── Contenido visual (Stateless) ────────────────────────────────────────────
 
@@ -140,30 +155,42 @@ fun DashboardScreen(
  * - [TopAppBar]: título de la app y botón para abrir el drawer.
  * - [NavigationBar]: barra inferior con accesos rápidos a los módulos principales.
  * - Contenido: saludo personalizado y grid de tarjetas de resumen.
+ *
+ * @param onNavigateToPlanner Callback al presionar "Planificador" en el Drawer o BottomNav.
+ * @param onNavigateToHistory Callback al presionar "Historial" en el BottomNav o Drawer.
+ * @param onNavigateToReports Callback al presionar "Informes" en el Drawer.
+ * @param onNavigateToProfile Callback al presionar "Perfil" en el BottomNav.
+ * @param onNavigateToChecklist Callback al presionar una tarjeta de plan activo.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardContent(
-    user          : User,
-    activePlans   : List<ImmersionPlan>,
-    plannedPlans  : List<ImmersionPlan>,
-    finishedPlans : List<ImmersionPlan>,
-    onLogout      : () -> Unit
+    user                   : User,
+    activePlans            : List<ImmersionPlan>,
+    plannedPlans           : List<ImmersionPlan>,
+    finishedPlans          : List<ImmersionPlan>,
+    onLogout               : () -> Unit,
+    onNavigateToPlanner    : () -> Unit,
+    onNavigateToHistory    : () -> Unit,
+    onNavigateToReports    : () -> Unit,
+    onNavigateToProfile    : () -> Unit,
+    onNavigateToChecklist  : (planId: Int) -> Unit
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope       = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
     val bottomNavItems = listOf(
-        BottomNavItem("Inicio",     Icons.Default.Home),
-        BottomNavItem("Checklist",  Icons.Default.Check),
-        BottomNavItem("Historial",  Icons.Default.List),
-        BottomNavItem("Perfil",     Icons.Default.Person)
+        BottomNavItem("Inicio",      Icons.Default.Home),
+        BottomNavItem("Planificador",Icons.Default.Edit),
+        BottomNavItem("Historial",   Icons.Default.List),
+        BottomNavItem("Perfil",      Icons.Default.Person)
     )
 
     val drawerItems = listOf(
         DrawerItem("Planificador", Icons.Default.Edit),
-        DrawerItem("Informes",     Icons.Default.List),
+        DrawerItem("Historial",    Icons.Default.List),
+        DrawerItem("Informes",     Icons.Default.Check),
         DrawerItem("Configuración",Icons.Default.Settings)
     )
 
@@ -173,6 +200,15 @@ fun DashboardContent(
             DashboardDrawer(
                 user        = user,
                 drawerItems = drawerItems,
+                onItemClick = { index ->
+                    scope.launch { drawerState.close() }
+                    when (index) {
+                        0 -> onNavigateToPlanner()
+                        1 -> onNavigateToHistory()
+                        2 -> onNavigateToReports()
+                        // índice 3 = Configuración → próximos sprints
+                    }
+                },
                 onLogout    = {
                     scope.launch { drawerState.close() }
                     onLogout()
@@ -209,7 +245,14 @@ fun DashboardContent(
                     bottomNavItems.forEachIndexed { index, item ->
                         NavigationBarItem(
                             selected = selectedTab == index,
-                            onClick  = { selectedTab = index },
+                            onClick  = {
+                                when (index) {
+                                    1 -> onNavigateToPlanner()
+                                    2 -> onNavigateToHistory()
+                                    3 -> onNavigateToProfile()
+                                    else -> selectedTab = index
+                                }
+                            },
                             icon = {
                                 Icon(
                                     imageVector        = item.icon,
@@ -231,11 +274,12 @@ fun DashboardContent(
         ) { innerPadding ->
             when (selectedTab) {
                 0 -> HomeTab(
-                    user          = user,
-                    activePlans   = activePlans,
-                    plannedPlans  = plannedPlans,
-                    finishedPlans = finishedPlans,
-                    modifier      = Modifier.padding(innerPadding)
+                    user                  = user,
+                    activePlans           = activePlans,
+                    plannedPlans          = plannedPlans,
+                    finishedPlans         = finishedPlans,
+                    onNavigateToChecklist = onNavigateToChecklist,
+                    modifier              = Modifier.padding(innerPadding)
                 )
                 else -> ComingSoonTab(
                     label    = bottomNavItems[selectedTab].label,
@@ -246,17 +290,21 @@ fun DashboardContent(
     }
 }
 
+
 // ─── Menú Lateral ────────────────────────────────────────────────────────────
 
 /**
  * Contenido del NavigationDrawer lateral.
  * Muestra el nombre y rol del usuario activo, los accesos a secciones secundarias
  * y el botón para cerrar sesión.
+ *
+ * @param onItemClick Callback invocado al presionar un ítem del drawer. Recibe el índice del ítem.
  */
 @Composable
 fun DashboardDrawer(
     user        : User,
     drawerItems : List<DrawerItem>,
+    onItemClick : (index: Int) -> Unit,
     onLogout    : () -> Unit
 ) {
     ModalDrawerSheet(drawerContainerColor = AquaSurface) {
@@ -306,12 +354,12 @@ fun DashboardDrawer(
         Spacer(modifier = Modifier.height(8.dp))
 
         // Secciones del drawer
-        drawerItems.forEach { item ->
+        drawerItems.forEachIndexed { index, item ->
             NavigationDrawerItem(
                 icon   = { Icon(item.icon, contentDescription = item.label, tint = AquaOrange) },
                 label  = { Text(item.label) },
                 selected = false,
-                onClick  = { /* Próximos sprints */ },
+                onClick  = { onItemClick(index) },
                 colors   = NavigationDrawerItemDefaults.colors(
                     unselectedContainerColor = AquaSurface
                 )
@@ -337,14 +385,17 @@ fun DashboardDrawer(
 /**
  * Contenido de la pestaña "Inicio" del Dashboard.
  * Muestra el saludo personalizado y el grid de tarjetas de resumen por módulo.
+ *
+ * @param onNavigateToChecklist Callback al presionar una tarjeta de plan activo.
  */
 @Composable
 fun HomeTab(
-    user          : User,
-    activePlans   : List<ImmersionPlan>,
-    plannedPlans  : List<ImmersionPlan>,
-    finishedPlans : List<ImmersionPlan>,
-    modifier      : Modifier = Modifier
+    user                  : User,
+    activePlans           : List<ImmersionPlan>,
+    plannedPlans          : List<ImmersionPlan>,
+    finishedPlans         : List<ImmersionPlan>,
+    onNavigateToChecklist : (planId: Int) -> Unit,
+    modifier              : Modifier = Modifier
 ) {
     Column(
         modifier = modifier
@@ -505,11 +556,16 @@ fun ComingSoonTab(label: String, modifier: Modifier = Modifier) {
 fun DashboardContentPreview() {
     AquaCheckTheme {
         DashboardContent(
-            user          = User(1, "María González", UserRole.SUPERVISOR),
-            activePlans   = listOf(),
-            plannedPlans  = listOf(),
-            finishedPlans = listOf(),
-            onLogout      = {}
+            user                  = User(1, "María González", UserRole.SUPERVISOR),
+            activePlans           = listOf(),
+            plannedPlans          = listOf(),
+            finishedPlans         = listOf(),
+            onLogout              = {},
+            onNavigateToPlanner   = {},
+            onNavigateToHistory   = {},
+            onNavigateToReports   = {},
+            onNavigateToProfile   = {},
+            onNavigateToChecklist = {}
         )
     }
 }

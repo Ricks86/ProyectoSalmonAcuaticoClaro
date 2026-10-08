@@ -44,4 +44,35 @@ interface ChecklistRecordDao {
      */
     @Query("SELECT * FROM checklist_records WHERE immersionPlanId = :planId AND type = :type LIMIT 1")
     suspend fun getByPlanIdAndType(planId: Int, type: ChecklistType): ChecklistRecord?
+
+    /**
+     * Retorna los registros donde el buzo indicado fue el inspeccionado.
+     * Permite que un Buzo filtre el historial para ver solo sus propias faenas.
+     */
+    @Query("SELECT * FROM checklist_records WHERE diverId = :diverId ORDER BY timestamp DESC")
+    fun getByDiverId(diverId: Int): Flow<List<ChecklistRecord>>
+
+    /**
+     * Retorna todos los ids de [ChecklistRecord] asociados a planes con estado "FINALIZADA".
+     * Se usa en [HistoryViewModel] para cruzar planes finalizados con sus registros de chequeo.
+     */
+    @Query("""
+        SELECT cr.* FROM checklist_records cr
+        INNER JOIN immersion_plans ip ON cr.immersionPlanId = ip.id
+        WHERE ip.status = 'FINALIZADA'
+        ORDER BY cr.timestamp DESC
+    """)
+    fun getRecordsForFinishedPlans(): Flow<List<ChecklistRecord>>
+
+    /**
+     * Igual que [getRecordsForFinishedPlans] pero filtrado por el buzo inspeccionado.
+     * Aplica cuando el rol activo es BUZO o BUZO_DE_EMERGENCIA.
+     */
+    @Query("""
+        SELECT cr.* FROM checklist_records cr
+        INNER JOIN immersion_plans ip ON cr.immersionPlanId = ip.id
+        WHERE ip.status = 'FINALIZADA' AND cr.diverId = :diverId
+        ORDER BY cr.timestamp DESC
+    """)
+    fun getRecordsForFinishedPlansByDiver(diverId: Int): Flow<List<ChecklistRecord>>
 }
