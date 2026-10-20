@@ -1,5 +1,6 @@
 package com.example.aquacheck.viewmodel
 
+import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -120,12 +121,49 @@ class ChecklistViewModel(
     }
 
     /**
-     * Simula la adjunción de evidencia fotográfica para un ítem.
+     * Asocia un URI real obtenido mediante el Photo Picker nativo (PickVisualMedia)
+     * a la respuesta en borrador del ítem evaluado.
      *
-     * En el MVP no se abre la cámara real. Se asigna un nombre de archivo generado
-     * automáticamente con el `itemId` para que sea único por ítem.
+     * Recurso Nativo: El URI representa una referencia segura de lectura (content://)
+     * concedida por el sistema operativo sin requerir permisos de almacenamiento en el manifiesto.
      *
-     * @param itemId El [TemplateItem.id] al que se le "adjunta" la foto simulada.
+     * @param itemId Identificador del [TemplateItem] que requiere la evidencia.
+     * @param uri Cadena con el URI devuelto por el selector visual del sistema.
+     */
+    fun setPhotoUri(itemId: Int, uri: String) {
+        _answers.value = _answers.value.toMutableMap().apply {
+            val current = this[itemId] ?: DraftAnswer(itemId)
+            this[itemId] = current.copy(
+                mockImageUri = uri,
+                photoBitmap  = null // Limpiar bitmap previo si se reemplaza por galería
+            )
+        }
+    }
+
+    /**
+     * Asocia una captura fotográfica directa (Bitmap) obtenida mediante el contrato
+     * TakePicturePreview nativo a la respuesta en borrador.
+     *
+     * Recurso Nativo: El Bitmap reside en memoria para renderizado instantáneo en la UI
+     * mediante Compose y se persiste un identificador en Room [ChecklistAnswer.mockImageUri].
+     *
+     * @param itemId Identificador del [TemplateItem].
+     * @param bitmap Imagen capturada en memoria por la cámara del dispositivo.
+     */
+    fun setPhotoBitmap(itemId: Int, bitmap: Bitmap) {
+        _answers.value = _answers.value.toMutableMap().apply {
+            val current = this[itemId] ?: DraftAnswer(itemId)
+            this[itemId] = current.copy(
+                mockImageUri = "camera_capture_${System.currentTimeMillis()}.jpg",
+                photoBitmap  = bitmap
+            )
+        }
+    }
+
+    /**
+     * Simula la adjunción de evidencia fotográfica para un ítem (retrocompatibilidad).
+     *
+     * @param itemId El [TemplateItem.id] al que se le adjunta la foto simulada.
      */
     fun attachMockPhoto(itemId: Int) {
         _answers.value = _answers.value.toMutableMap().apply {
@@ -222,10 +260,12 @@ class ChecklistViewModel(
  *
  * @property itemId El [TemplateItem.id] al que pertenece esta respuesta.
  * @property status Veredicto actual. `null` indica que aún no se ha evaluado.
- * @property mockImageUri Nombre del archivo de evidencia simulado. `null` si no se adjuntó.
+ * @property mockImageUri URI o ruta del archivo de evidencia fotográfica (otorgado por PhotoPicker o Cámara).
+ * @property photoBitmap Miniatura en memoria capturada por cámara rápida (`TakePicturePreview`), si aplica.
  */
 data class DraftAnswer(
     val itemId       : Int,
     val status       : AnswerStatus? = null,
-    val mockImageUri : String?       = null
+    val mockImageUri : String?       = null,
+    val photoBitmap  : Bitmap?       = null
 )

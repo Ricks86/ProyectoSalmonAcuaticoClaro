@@ -29,10 +29,10 @@ val AquaOnOrange = Color(0xFF000000)
 val AquaOnDarkSecondary = Color(0xFFB0BEC5)
 
 /** Verde de éxito, usado para el estado APROBADO en chequeos. */
-val AquaSuccess = Color(0xFF4CAF50)
+val AquaSuccess = Color(0xFF007A06)
 
 /** Rojo de alerta, usado para el estado RECHAZADO en chequeos. */
-val AquaDanger = Color(0xFFF44336)
+val AquaDanger = Color(0xFF881601)
 
 /** Amarillo de advertencia, usado para el estado OBSERVACIÓN en chequeos. */
-val AquaWarning = Color(0xFFFFEB3B)
+val AquaWarning = Color(0xFFAD9C45)

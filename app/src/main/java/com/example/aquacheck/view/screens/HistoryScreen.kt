@@ -88,7 +88,8 @@ private val workTypeFilters = listOf(
 @Composable
 fun HistoryScreen(
     repository   : AquaCheckRepository,
-    loggedInUser : User
+    loggedInUser : User,
+    paddingValues: PaddingValues = PaddingValues()
 ) {
     val viewModel: HistoryViewModel = viewModel(
         factory = HistoryViewModel.Factory(repository, loggedInUser)
@@ -100,6 +101,7 @@ fun HistoryScreen(
         entries       = entries,
         searchQuery   = searchQuery,
         loggedInUser  = loggedInUser,
+        paddingValues = paddingValues,
         onQueryChange = viewModel::onSearchQueryChange
     )
 }
@@ -117,6 +119,7 @@ fun HistoryScreen(
  * @param entries Lista de entradas ya combinadas y filtradas por el ViewModel.
  * @param searchQuery Texto actual de búsqueda.
  * @param loggedInUser Usado para personalizar el encabezado del historial.
+ * @param paddingValues Insets entregados por el Scaffold contenedor en [AppNavigation].
  * @param onQueryChange Callback al modificar el texto de búsqueda.
  */
 @Composable
@@ -124,6 +127,7 @@ fun HistoryContent(
     entries      : List<HistoryEntry>,
     searchQuery  : String,
     loggedInUser : User,
+    paddingValues: PaddingValues = PaddingValues(),
     onQueryChange: (String) -> Unit
 ) {
     var selectedFilter by remember { mutableStateOf(workTypeFilters[0]) }
@@ -138,6 +142,7 @@ fun HistoryContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .padding(paddingValues)
             .padding(horizontal = 16.dp)
     ) {
         Spacer(Modifier.height(16.dp))

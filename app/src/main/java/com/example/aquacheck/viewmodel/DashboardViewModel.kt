@@ -57,6 +57,52 @@ class DashboardViewModel(
         repository.immersionPlanDao.getByStatus(ImmersionStatus.EN_CURSO)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Rol oficial del usuario autenticado en el sistema. */
+    val userRole: com.example.aquacheck.model.local.entities.UserRole get() = loggedInUser.role
+
+    /**
+     * Porcentaje de conformidad de seguridad simulado para el centro (ej. 98.4%).
+     * Representa el ratio de ítems aprobados sin observaciones críticas en los pre-chequeos.
+     */
+    val complianceRate: String = "98.4%"
+
+    /** Cantidad simulada de capturas fotográficas registradas como evidencia operativa. */
+    val photoEvidenceCount: Int = 14
+
+    /**
+     * Condiciones oceanográficas y ambientales simuladas para la faena acuícola.
+     *
+     * @property waterTemp Temperatura actual del agua en grados Celsius.
+     * @property visibility Rango de visibilidad horizontal submarina.
+     * @property current Velocidad y clasificación de la corriente marina.
+     */
+    data class EnvironmentalConditions(
+        val waterTemp : String = "9.5°C",
+        val visibility: String = "6.0m (Óptima)",
+        val current   : String = "0.3 kn (Baja)"
+    )
+
+    /** Lecturas ambientales actuales para la pantalla de administradores. */
+    val environmentalConditions = EnvironmentalConditions()
+
+    /**
+     * Estado operativo del buzo de emergencia asignado a la faena.
+     *
+     * @property diverName Nombre del buzo de standby en superficie.
+     * @property status Estado de preparación (ej. "Stand-by").
+     * @property detail Equipamiento y disponibilidad en embarcación de apoyo.
+     * @property isReady Indicador booleano de disponibilidad inmediata para inmersión.
+     */
+    data class StandbyDiverStatus(
+        val diverName: String  = "Carlos Miranda",
+        val status   : String  = "Stand-by",
+        val detail   : String  = "Equipado al 100% en superficie",
+        val isReady  : Boolean = true
+    )
+
+    /** Información del buzo de emergencia para la tarjeta de supervisión. */
+    val standbyDiverStatus = StandbyDiverStatus()
+
     /**
      * Planes con estado [ImmersionStatus.FINALIZADA]: historial de faenas concluidas.
      * Usado en la tarjeta "Historial" del Dashboard.

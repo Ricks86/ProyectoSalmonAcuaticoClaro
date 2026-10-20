@@ -8,6 +8,9 @@ import com.example.aquacheck.model.local.entities.ImmersionPlan
 import com.example.aquacheck.model.local.entities.ImmersionStatus
 import com.example.aquacheck.model.local.entities.Template
 import com.example.aquacheck.model.repository.AquaCheckRepository
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -54,7 +57,43 @@ class PlannerViewModel(private val repository: AquaCheckRepository) : ViewModel(
             initialValue = emptyList()
         )
 
-    // ─── Estado del formulario ────────────────────────────────────────────────
+    // ─── Estado del formulario (Recursos Nativos) ─────────────────────────────
+
+    /**
+     * Fecha de la inmersión seleccionada mediante el DatePickerDialog nativo de Material 3.
+     * Formato: "dd/MM/yyyy" (ej. "20/10/2026").
+     */
+    private val _selectedDate = MutableStateFlow(
+        LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+    )
+    val selectedDate: StateFlow<String> = _selectedDate.asStateFlow()
+
+    /**
+     * Hora de inicio seleccionada mediante el TimePicker nativo de Material 3.
+     * Formato: "HH:mm" en notación de 24 horas (ej. "08:30").
+     */
+    private val _selectedTime = MutableStateFlow(
+        LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+    )
+    val selectedTime: StateFlow<String> = _selectedTime.asStateFlow()
+
+    /**
+     * Actualiza la fecha seleccionada por el usuario desde el DatePickerDialog.
+     *
+     * @param date Cadena formateada con la fecha elegida (dd/MM/yyyy).
+     */
+    fun setSelectedDate(date: String) {
+        _selectedDate.value = date
+    }
+
+    /**
+     * Actualiza la hora seleccionada por el usuario desde el TimePicker.
+     *
+     * @param time Cadena formateada con la hora elegida (HH:mm).
+     */
+    fun setSelectedTime(time: String) {
+        _selectedTime.value = time
+    }
 
     /**
      * Señal de un solo disparo que notifica a la UI si la creación del plan fue exitosa.
@@ -66,10 +105,13 @@ class PlannerViewModel(private val repository: AquaCheckRepository) : ViewModel(
     // ─── Acciones ─────────────────────────────────────────────────────────────
 
     /**
-     * Valida y persiste un nuevo [ImmersionPlan] en la base de datos.
+     * Valida y persiste un nuevo [ImmersionPlan] en la base de datos Room.
      *
      * El plan siempre se crea con estado [ImmersionStatus.PLANIFICADA]. Será el
      * Supervisor quien lo transite a [ImmersionStatus.EN_CURSO] al iniciar el chequeo Pre.
+     *
+     * Recurso Nativo: Persiste la fecha y hora seleccionadas interactivamente en la UI
+     * en lugar de valores estáticos hardcodeados.
      *
      * @param location Ubicación exacta dentro del centro (ej. "Jaula 12 — Sector B").
      * @param workType Tipo de faena a realizar (ej. "Cosecha", "Mantención").
@@ -77,6 +119,7 @@ class PlannerViewModel(private val repository: AquaCheckRepository) : ViewModel(
      * @param durationMinutes Duración máxima planificada en minutos.
      * @param tableRecommendations Tablas de descompresión o notas técnicas (texto libre).
      * @param templateId FK de la [Template] seleccionada. Puede ser `null` si no se elige.
+     * @param scheduledDateTime Fecha y hora seleccionada (por defecto combina [selectedDate] y [selectedTime]).
      */
     fun saveNewPlan(
         location             : String,
@@ -84,7 +127,8 @@ class PlannerViewModel(private val repository: AquaCheckRepository) : ViewModel(
         immersionLevel       : ImmersionLevel,
         durationMinutes      : Int,
         tableRecommendations : String,
-        templateId           : Int?
+        templateId           : Int?,
+        scheduledDateTime    : String = "${_selectedDate.value} ${_selectedTime.value}"
     ) {
         // Validación básica: los campos obligatorios no deben estar vacíos.
         if (location.isBlank() || workType.isBlank()) return
@@ -92,7 +136,7 @@ class PlannerViewModel(private val repository: AquaCheckRepository) : ViewModel(
         viewModelScope.launch {
             repository.immersionPlanDao.insert(
                 ImmersionPlan(
-                    date                 = java.time.LocalDate.now().toString(),
+                    date                 = scheduledDateTime,
                     location             = location,
                     assignedEquipment    = "Por asignar",
                     workType             = workType,

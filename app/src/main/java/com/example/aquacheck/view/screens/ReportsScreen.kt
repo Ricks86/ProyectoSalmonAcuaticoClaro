@@ -63,7 +63,10 @@ import com.example.aquacheck.viewmodel.ReportsViewModel
  * @param repository Repositorio de datos para el ViewModel.
  */
 @Composable
-fun ReportsScreen(repository: AquaCheckRepository) {
+fun ReportsScreen(
+    repository   : AquaCheckRepository,
+    paddingValues: PaddingValues = PaddingValues()
+) {
     val viewModel: ReportsViewModel = viewModel(
         factory = ReportsViewModel.Factory(repository)
     )
@@ -73,7 +76,12 @@ fun ReportsScreen(repository: AquaCheckRepository) {
 
     if (metrics == null) {
         // Pantalla de carga mientras la coroutine calcula las métricas
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(
+            modifier         = Modifier
+                .fillMaxSize()
+                .padding(paddingValues),
+            contentAlignment = Alignment.Center
+        ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = AquaOrange)
                 Spacer(Modifier.height(16.dp))
@@ -86,9 +94,10 @@ fun ReportsScreen(repository: AquaCheckRepository) {
     }
 
     ReportsContent(
-        metrics     = metrics!!,
-        topRejected = topRejected,
-        topObserved = topObserved
+        metrics       = metrics!!,
+        topRejected   = topRejected,
+        topObserved   = topObserved,
+        paddingValues = paddingValues
     )
 }
 
@@ -106,16 +115,20 @@ fun ReportsScreen(repository: AquaCheckRepository) {
  * @param metrics Métricas agregadas globales calculadas por [ReportsViewModel].
  * @param topRejected Top 3 ítems rechazados con frecuencia.
  * @param topObserved Top 3 ítems con más observaciones.
+ * @param paddingValues Insets entregados por el Scaffold contenedor en [AppNavigation].
  */
 @Composable
 fun ReportsContent(
-    metrics     : GlobalMetrics,
-    topRejected : List<RankedItem>,
-    topObserved : List<RankedItem>
+    metrics      : GlobalMetrics,
+    topRejected  : List<RankedItem>,
+    topObserved  : List<RankedItem>,
+    paddingValues: PaddingValues = PaddingValues()
 ) {
     LazyColumn(
-        modifier       = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        modifier            = Modifier
+            .fillMaxSize()
+            .padding(paddingValues),
+        contentPadding      = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
 

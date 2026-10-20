@@ -23,10 +23,22 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.ui.graphics.Color
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -97,12 +109,15 @@ import com.example.aquacheck.viewmodel.PlannerViewModel
 fun PlannerScreen(
     repository           : AquaCheckRepository,
     onNavigateBack       : () -> Unit,
-    onNavigateToChecklist: (planId: Int) -> Unit
+    onNavigateToChecklist: (planId: Int) -> Unit,
+    paddingValues        : PaddingValues = PaddingValues()
 ) {
     val viewModel: PlannerViewModel = viewModel(factory = PlannerViewModel.Factory(repository))
-    val allPlans  by viewModel.allPlans.collectAsState()
-    val templates by viewModel.templates.collectAsState()
-    val planSaved by viewModel.planSaved.collectAsState()
+    val allPlans     by viewModel.allPlans.collectAsState()
+    val templates    by viewModel.templates.collectAsState()
+    val planSaved    by viewModel.planSaved.collectAsState()
+    val selectedDate by viewModel.selectedDate.collectAsState()
+    val selectedTime by viewModel.selectedTime.collectAsState()
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
@@ -115,12 +130,17 @@ fun PlannerScreen(
     }
 
     PlannerContent(
-        plans                = allPlans,
-        templates            = templates,
-        selectedTab          = selectedTab,
-        onTabChange          = { selectedTab = it },
-        onSavePlan           = { loc, work, level, dur, table, tplId ->
-            viewModel.saveNewPlan(loc, work, level, dur, table, tplId)
+        plans                 = allPlans,
+        templates             = templates,
+        selectedTab           = selectedTab,
+        selectedDate          = selectedDate,
+        selectedTime          = selectedTime,
+        paddingValues         = paddingValues,
+        onTabChange           = { selectedTab = it },
+        onDateChange          = { viewModel.setSelectedDate(it) },
+        onTimeChange          = { viewModel.setSelectedTime(it) },
+        onSavePlan            = { loc, work, level, dur, table, tplId, dateTime ->
+            viewModel.saveNewPlan(loc, work, level, dur, table, tplId, dateTime)
         },
         onNavigateToChecklist = onNavigateToChecklist
     )
@@ -140,8 +160,13 @@ fun PlannerContent(
     plans                : List<ImmersionPlan>,
     templates            : List<Template>,
     selectedTab          : Int,
+    selectedDate         : String = "",
+    selectedTime         : String = "",
+    paddingValues        : PaddingValues = PaddingValues(),
     onTabChange          : (Int) -> Unit,
-    onSavePlan           : (String, String, ImmersionLevel, Int, String, Int?) -> Unit,
+    onDateChange         : (String) -> Unit = {},
+    onTimeChange         : (String) -> Unit = {},
+    onSavePlan           : (String, String, ImmersionLevel, Int, String, Int?, String) -> Unit,
     onNavigateToChecklist: (Int) -> Unit
 ) {
     // Estado del formulario de nueva inmersión
@@ -153,6 +178,7 @@ fun PlannerContent(
     var selectedTpl by rememberSaveable { mutableStateOf<Template?>(null) }
 
     Scaffold(
+        modifier = Modifier.padding(paddingValues),
         floatingActionButton = {
             // El FAB solo es relevante en la pestaña del formulario (tab 1).
             if (selectedTab == 1) {
@@ -161,7 +187,8 @@ fun PlannerContent(
                         onSavePlan(
                             location, workType, level,
                             duration.toIntOrNull() ?: 60,
-                            tables, selectedTpl?.id
+                            tables, selectedTpl?.id,
+                            "$selectedDate $selectedTime"
                         )
                     },
                     icon              = { Icon(Icons.Default.Check, contentDescription = null) },
@@ -207,19 +234,23 @@ fun PlannerContent(
                         onNavigateToChecklist = onNavigateToChecklist
                     )
                     1 -> NewPlanFormTab(
-                        location       = location,
-                        workType       = workType,
-                        duration       = duration,
-                        tables         = tables,
-                        level          = level,
-                        templates      = templates,
-                        selectedTpl    = selectedTpl,
-                        onLocationChange    = { location = it },
-                        onWorkTypeChange    = { workType = it },
-                        onDurationChange    = { duration = it },
-                        onTablesChange      = { tables = it },
-                        onLevelChange       = { level = it },
-                        onTemplateChange    = { selectedTpl = it }
+                        location         = location,
+                        workType         = workType,
+                        duration         = duration,
+                        tables           = tables,
+                        level            = level,
+                        templates        = templates,
+                        selectedTpl      = selectedTpl,
+                        selectedDate     = selectedDate,
+                        selectedTime     = selectedTime,
+                        onLocationChange = { location = it },
+                        onWorkTypeChange = { workType = it },
+                        onDurationChange = { duration = it },
+                        onTablesChange   = { tables = it },
+                        onLevelChange    = { level = it },
+                        onTemplateChange = { selectedTpl = it },
+                        onDateChange     = onDateChange,
+                        onTimeChange     = onTimeChange
                     )
                 }
             }
@@ -378,13 +409,121 @@ fun NewPlanFormTab(
     level             : ImmersionLevel,
     templates         : List<Template>,
     selectedTpl       : Template?,
+    selectedDate      : String,
+    selectedTime      : String,
     onLocationChange  : (String) -> Unit,
     onWorkTypeChange  : (String) -> Unit,
     onDurationChange  : (String) -> Unit,
     onTablesChange    : (String) -> Unit,
     onLevelChange     : (ImmersionLevel) -> Unit,
-    onTemplateChange  : (Template?) -> Unit
+    onTemplateChange  : (Template?) -> Unit,
+    onDateChange      : (String) -> Unit,
+    onTimeChange      : (String) -> Unit
 ) {
+    // ── Control de Diálogos Nativos de Material 3 ──────────────────────────────
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = System.currentTimeMillis()
+    )
+
+    val timePickerState = rememberTimePickerState(
+        initialHour = 8,
+        initialMinute = 30,
+        is24Hour = true
+    )
+
+    // ── Diálogo Nativo: DatePickerDialog de Material 3 ────────────────────────
+    if (showDatePicker) {
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDatePicker = false
+                    datePickerState.selectedDateMillis?.let { millis ->
+                        // Convertir epoch millis (UTC) a LocalDate y formatear a dd/MM/yyyy
+                        val formattedDate = Instant.ofEpochMilli(millis)
+                            .atZone(ZoneId.of("UTC"))
+                            .toLocalDate()
+                            .format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                        onDateChange(formattedDate)
+                    }
+                }) {
+                    Text("Confirmar", color = AquaOrange, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Cancelar", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            colors = DatePickerDefaults.colors(
+                containerColor = AquaNavy
+            )
+        ) {
+            DatePicker(
+                state = datePickerState,
+                colors = DatePickerDefaults.colors(
+                    containerColor = AquaNavy,
+                    titleContentColor = AquaOrange,
+                    headlineContentColor = Color.White,
+                    selectedDayContainerColor = AquaOrange,
+                    selectedDayContentColor = Color.White,
+                    todayDateBorderColor = AquaOrange,
+                    todayContentColor = AquaOrange
+                )
+            )
+        }
+    }
+
+    // ── Diálogo Nativo: TimePicker de Material 3 ──────────────────────────────
+    if (showTimePicker) {
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    showTimePicker = false
+                    val formattedHour = timePickerState.hour.toString().padStart(2, '0')
+                    val formattedMinute = timePickerState.minute.toString().padStart(2, '0')
+                    onTimeChange("$formattedHour:$formattedMinute")
+                }) {
+                    Text("Confirmar", color = AquaOrange, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) {
+                    Text("Cancelar", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            title = {
+                Text(
+                    text = "Hora de Inicio de la Faena",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = AquaOrange
+                )
+            },
+            text = {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TimePicker(
+                        state = timePickerState,
+                        colors = TimePickerDefaults.colors(
+                            clockDialColor = AquaSurface,
+                            selectorColor = AquaOrange,
+                            timeSelectorSelectedContainerColor = AquaOrange,
+                            timeSelectorUnselectedContainerColor = AquaSurfaceVariant
+                        )
+                    )
+                }
+            },
+            containerColor = AquaNavy
+        )
+    }
+
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor   = AquaOrange,
         unfocusedBorderColor = AquaSurfaceVariant,
@@ -402,6 +541,88 @@ fun NewPlanFormTab(
                 style      = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
+        }
+
+        // ── Recurso Nativo 1: Selector de Fecha y Hora de la Faena ─────────────
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors   = CardDefaults.cardColors(containerColor = AquaNavy),
+                shape    = RoundedCornerShape(12.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text       = "🗓️ Programación de Faena (Recurso Nativo)",
+                        style      = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color      = AquaOrange
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text  = "Define fecha y hora de inicio requeridas para la bitácora DIRECTEMAR:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier              = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // Tarjeta interactiva para Fecha (abre DatePickerDialog M3)
+                        OutlinedCard(
+                            onClick  = { showDatePicker = true },
+                            modifier = Modifier.weight(1f),
+                            border   = BorderStroke(1.dp, AquaOrange),
+                            colors   = CardDefaults.outlinedCardColors(containerColor = AquaSurface)
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text       = "📅 Fecha",
+                                    style      = MaterialTheme.typography.labelSmall,
+                                    color      = AquaOrange,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text       = selectedDate,
+                                    style      = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        // Tarjeta interactiva para Hora (abre TimePicker M3)
+                        OutlinedCard(
+                            onClick  = { showTimePicker = true },
+                            modifier = Modifier.weight(1f),
+                            border   = BorderStroke(1.dp, AquaOrange),
+                            colors   = CardDefaults.outlinedCardColors(containerColor = AquaSurface)
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text       = "⏰ Hora Inicio",
+                                    style      = MaterialTheme.typography.labelSmall,
+                                    color      = AquaOrange,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text       = "$selectedTime hrs",
+                                    style      = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text       = "✓ Programada para: $selectedDate a las $selectedTime hrs",
+                        style      = MaterialTheme.typography.labelSmall,
+                        color      = AquaSuccess,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
         }
 
         // Campo: Ubicación
@@ -597,14 +818,16 @@ fun PlannerContentPreview() {
     AquaCheckTheme {
         PlannerContent(
             plans     = listOf(
-                ImmersionPlan(1, "2026-09-18", "Jaula 12 — Sector B", "Equipo X",
+                ImmersionPlan(1, "2026-09-18 08:30", "Jaula 12 — Sector B", "Equipo X",
                     "Cosecha", ImmersionLevel.COMERCIAL, true, 90, "Tabla US Navy", 1,
                     ImmersionStatus.PLANIFICADA)
             ),
-            templates            = emptyList(),
-            selectedTab          = 0,
-            onTabChange          = {},
-            onSavePlan           = { _, _, _, _, _, _ -> },
+            templates             = emptyList(),
+            selectedTab           = 0,
+            selectedDate          = "20/10/2026",
+            selectedTime          = "08:30",
+            onTabChange           = {},
+            onSavePlan            = { _, _, _, _, _, _, _ -> },
             onNavigateToChecklist = {}
         )
     }

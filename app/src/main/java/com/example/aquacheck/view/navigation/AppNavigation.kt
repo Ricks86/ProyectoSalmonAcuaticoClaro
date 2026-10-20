@@ -1,24 +1,58 @@
 package com.example.aquacheck.view.navigation
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.aquacheck.model.local.entities.ChecklistType
+import com.example.aquacheck.model.local.entities.isDiver
 import com.example.aquacheck.model.repository.AquaCheckRepository
+import com.example.aquacheck.ui.theme.AquaNavy
+import com.example.aquacheck.ui.theme.AquaOrange
+import com.example.aquacheck.ui.theme.AquaSurface
+import com.example.aquacheck.ui.theme.AquaSurfaceVariant
+import com.example.aquacheck.view.screens.BottomNavItem
 import com.example.aquacheck.view.screens.ChecklistScreen
+import com.example.aquacheck.view.screens.DashboardDrawer
 import com.example.aquacheck.view.screens.DashboardScreen
+import com.example.aquacheck.view.screens.DrawerItem
 import com.example.aquacheck.view.screens.HistoryScreen
 import com.example.aquacheck.view.screens.LoginScreen
 import com.example.aquacheck.view.screens.PlannerScreen
 import com.example.aquacheck.view.screens.ProfileScreen
 import com.example.aquacheck.view.screens.ReportsScreen
 import com.example.aquacheck.viewmodel.AuthViewModel
+import kotlinx.coroutines.launch
 
 /**
  * Rutas de navegación de la app, definidas como constantes para evitar errores de tipeo.
@@ -69,25 +103,16 @@ object Routes {
 /**
  * Grafo de navegación principal de AquaCheck.
  *
- * Contiene siete destinos:
- * - [Routes.LOGIN]: Selector de usuario.
- * - [Routes.DASHBOARD]: Panel principal con accesos a módulos.
- * - [Routes.PLANNER]: Planificador de inmersiones (lista + formulario).
- * - [Routes.HISTORY]: Historial de inmersiones finalizadas con filtros.
- * - [Routes.REPORTS]: Informes de rendimiento con métricas y rankings.
- * - [Routes.PROFILE]: Perfil del usuario activo con opción de cierre de sesión.
- * - [Routes.CHECKLIST]: Checklist digital Pre/Post de un plan específico.
+ * Gestiona el [Scaffold] principal y el [ModalNavigationDrawer] global de la aplicación.
+ * El [NavHost] vive dentro de este Scaffold, permitiendo que pantallas como [DashboardScreen],
+ * [ProfileScreen], [HistoryScreen], [PlannerScreen] y [ReportsScreen] compartan la barra superior
+ * (TopAppBar), la barra inferior (NavigationBar) y el menú lateral sin desaparecer al transicionar.
  *
- * **Flujo de sesión**: LOGIN → DASHBOARD → Módulos → PROFILE → Logout → LOGIN.
- * El `popUpTo` inclusivo en el logout garantiza que el botón Atrás de Android
- * no pueda regresar a una pantalla autenticada tras cerrar sesión.
- *
- * El [AuthViewModel] se crea en este nivel para que Login y Dashboard compartan
- * la misma instancia de sesión. El resto de pantallas reciben [repository]
- * directamente y construyen sus propios ViewModels.
+ * Cada pantalla autenticada recibe los `PaddingValues` del Scaffold para no solaparse con las barras.
  *
  * @param repository La instancia del repositorio creada en [MainActivity].
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppNavigation(repository: AquaCheckRepository) {
     val navController = rememberNavController()
@@ -96,119 +121,385 @@ fun AppNavigation(repository: AquaCheckRepository) {
     )
     val loggedInUser by authViewModel.loggedInUser.collectAsState()
 
-    /** Lambda de logout reutilizable: limpia sesión y regresa al Login sin back stack. */
+    val currentBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = currentBackStackEntry?.destination?.route
+
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope       = rememberCoroutineScope()
+
+    /** Lambda de logout: limpia sesión, cierra drawer y regresa al Login limpiando el back stack. */
     val doLogout: () -> Unit = {
+        scope.launch { drawerState.close() }
         authViewModel.logout()
         navController.navigate(Routes.LOGIN) {
-            // popUpTo con inclusive = true elimina TODO el back stack hasta el Login,
-            // incluyendo el Dashboard. Así el botón Atrás físico cierra la app en lugar
-            // de volver a una pantalla autenticada.
             popUpTo(0) { inclusive = true }
         }
     }
 
-    NavHost(
-        navController    = navController,
-        startDestination = Routes.LOGIN
+    // El Scaffold principal solo se visualiza cuando el usuario está autenticado y no está en el login ni en checklist
+    val isMainScaffoldActive = loggedInUser != null &&
+            currentRoute != null &&
+            currentRoute != Routes.LOGIN &&
+            currentRoute?.startsWith("checklist") != true
+
+    val activeUser = loggedInUser
+
+    // ─── Ítems de la barra de navegación inferior (BottomNav) filtrados por RBAC ────
+    val bottomNavItems = if (activeUser?.role?.isDiver() == true) {
+        listOf(
+            BottomNavItem("Inicio", Icons.Default.Home, isHome = true, onSelect = {
+                navController.navigate(Routes.DASHBOARD) {
+                    popUpTo(Routes.DASHBOARD) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }),
+            BottomNavItem("Historial", Icons.Default.List, onSelect = {
+                navController.navigate(Routes.HISTORY) {
+                    popUpTo(Routes.DASHBOARD) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }),
+            BottomNavItem("Perfil", Icons.Default.Person, onSelect = {
+                navController.navigate(Routes.PROFILE) {
+                    popUpTo(Routes.DASHBOARD) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            })
+        )
+    } else {
+        listOf(
+            BottomNavItem("Inicio", Icons.Default.Home, isHome = true, onSelect = {
+                navController.navigate(Routes.DASHBOARD) {
+                    popUpTo(Routes.DASHBOARD) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }),
+            BottomNavItem("Planificador", Icons.Default.Edit, onSelect = {
+                navController.navigate(Routes.PLANNER) {
+                    popUpTo(Routes.DASHBOARD) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }),
+            BottomNavItem("Historial", Icons.Default.List, onSelect = {
+                navController.navigate(Routes.HISTORY) {
+                    popUpTo(Routes.DASHBOARD) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }),
+            BottomNavItem("Informes", Icons.Default.Check, onSelect = {
+                navController.navigate(Routes.REPORTS) {
+                    popUpTo(Routes.DASHBOARD) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }),
+            BottomNavItem("Perfil", Icons.Default.Person, onSelect = {
+                navController.navigate(Routes.PROFILE) {
+                    popUpTo(Routes.DASHBOARD) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            })
+        )
+    }
+
+    // ─── Ítems del menú lateral (NavigationDrawer) filtrados por RBAC ────────
+    val drawerItems = if (activeUser?.role?.isDiver() == true) {
+        listOf(
+            DrawerItem("Dashboard / Mi Turno", Icons.Default.Home, action = {
+                navController.navigate(Routes.DASHBOARD) {
+                    popUpTo(Routes.DASHBOARD) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }),
+            DrawerItem("Mi Historial Realizado", Icons.Default.List, action = {
+                navController.navigate(Routes.HISTORY) {
+                    popUpTo(Routes.DASHBOARD) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }),
+            DrawerItem("Mi Perfil de Buzo", Icons.Default.Person, action = {
+                navController.navigate(Routes.PROFILE) {
+                    popUpTo(Routes.DASHBOARD) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            })
+        )
+    } else {
+        listOf(
+            DrawerItem("Dashboard / Inicio", Icons.Default.Home, action = {
+                navController.navigate(Routes.DASHBOARD) {
+                    popUpTo(Routes.DASHBOARD) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }),
+            DrawerItem("Planificador de Inmersiones", Icons.Default.Edit, action = {
+                navController.navigate(Routes.PLANNER) {
+                    popUpTo(Routes.DASHBOARD) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }),
+            DrawerItem("Historial General", Icons.Default.List, action = {
+                navController.navigate(Routes.HISTORY) {
+                    popUpTo(Routes.DASHBOARD) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }),
+            DrawerItem("Informes de Rendimiento", Icons.Default.Check, action = {
+                navController.navigate(Routes.REPORTS) {
+                    popUpTo(Routes.DASHBOARD) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }),
+            DrawerItem("Perfil y Configuración", Icons.Default.Person, action = {
+                navController.navigate(Routes.PROFILE) {
+                    popUpTo(Routes.DASHBOARD) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            })
+        )
+    }
+
+    ModalNavigationDrawer(
+        drawerState     = drawerState,
+        gesturesEnabled = isMainScaffoldActive,
+        drawerContent   = {
+            if (isMainScaffoldActive && activeUser != null) {
+                DashboardDrawer(
+                    user        = activeUser,
+                    drawerItems = drawerItems,
+                    onItemClick = { item ->
+                        scope.launch { drawerState.close() }
+                        item.action()
+                    },
+                    onLogout    = {
+                        scope.launch { drawerState.close() }
+                        doLogout()
+                    }
+                )
+            }
+        }
     ) {
-
-        // ── Login ────────────────────────────────────────────────────────────
-        composable(Routes.LOGIN) {
-            LoginScreen(
-                authViewModel  = authViewModel,
-                onLoginSuccess = {
-                    navController.navigate(Routes.DASHBOARD) {
-                        popUpTo(Routes.LOGIN) { inclusive = true }
-                    }
-                }
-            )
-        }
-
-        // ── Dashboard ────────────────────────────────────────────────────────
-        composable(Routes.DASHBOARD) {
-            val user = loggedInUser ?: return@composable
-            DashboardScreen(
-                repository             = repository,
-                loggedInUser           = user,
-                onLogout               = doLogout,
-                onNavigateToPlanner    = { navController.navigate(Routes.PLANNER) },
-                onNavigateToHistory    = { navController.navigate(Routes.HISTORY) },
-                onNavigateToReports    = { navController.navigate(Routes.REPORTS) },
-                onNavigateToProfile    = { navController.navigate(Routes.PROFILE) },
-                onNavigateToChecklist  = { planId ->
-                    navController.navigate(
-                        Routes.checklistRoute(planId, ChecklistType.PRE, user.id, user.id)
+        Scaffold(
+            topBar = {
+                if (isMainScaffoldActive) {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text       = "AquaCheck",
+                                fontWeight = FontWeight.ExtraBold,
+                                color      = AquaOrange
+                            )
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                Icon(
+                                    imageVector        = Icons.Default.Menu,
+                                    contentDescription = "Abrir menú",
+                                    tint               = AquaOrange
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = AquaNavy
+                        )
                     )
                 }
-            )
-        }
+            },
+            bottomBar = {
+                if (isMainScaffoldActive) {
+                    NavigationBar(containerColor = AquaSurface) {
+                        bottomNavItems.forEach { item ->
+                            val isSelected = when (item.label) {
+                                "Inicio"       -> currentRoute == Routes.DASHBOARD
+                                "Planificador" -> currentRoute == Routes.PLANNER
+                                "Historial"    -> currentRoute == Routes.HISTORY
+                                "Informes"     -> currentRoute == Routes.REPORTS
+                                "Perfil"       -> currentRoute == Routes.PROFILE
+                                else           -> false
+                            }
 
-        // ── Planificador ─────────────────────────────────────────────────────
-        composable(Routes.PLANNER) {
-            val user = loggedInUser ?: return@composable
-            PlannerScreen(
-                repository            = repository,
-                onNavigateBack        = { navController.popBackStack() },
-                onNavigateToChecklist = { planId ->
-                    navController.navigate(
-                        Routes.checklistRoute(planId, ChecklistType.PRE, user.id, user.id)
-                    )
-                }
-            )
-        }
-
-        // ── Historial ────────────────────────────────────────────────────────
-        composable(Routes.HISTORY) {
-            val user = loggedInUser ?: return@composable
-            HistoryScreen(
-                repository   = repository,
-                loggedInUser = user
-            )
-        }
-
-        // ── Informes ─────────────────────────────────────────────────────────
-        composable(Routes.REPORTS) {
-            ReportsScreen(repository = repository)
-        }
-
-        // ── Perfil ───────────────────────────────────────────────────────────
-        composable(Routes.PROFILE) {
-            val user = loggedInUser ?: return@composable
-            ProfileScreen(
-                loggedInUser = user,
-                onLogout     = doLogout
-            )
-        }
-
-        // ── Checklist ────────────────────────────────────────────────────────
-        composable(
-            route     = Routes.CHECKLIST,
-            arguments = listOf(
-                navArgument("planId")       { type = NavType.IntType },
-                navArgument("type")         { type = NavType.StringType },
-                navArgument("supervisorId") { type = NavType.IntType },
-                navArgument("diverId")      { type = NavType.IntType }
-            )
-        ) { backStackEntry ->
-            val planId       = backStackEntry.arguments?.getInt("planId")       ?: return@composable
-            val typeStr      = backStackEntry.arguments?.getString("type")       ?: "PRE"
-            val supervisorId = backStackEntry.arguments?.getInt("supervisorId") ?: return@composable
-            val diverId      = backStackEntry.arguments?.getInt("diverId")       ?: return@composable
-            val checkType    = ChecklistType.valueOf(typeStr)
-
-            ChecklistScreen(
-                repository    = repository,
-                planId        = planId,
-                checklistType = checkType,
-                supervisorId  = supervisorId,
-                diverId       = diverId,
-                onFinish      = {
-                    navController.navigate(Routes.DASHBOARD) {
-                        popUpTo(Routes.DASHBOARD) { inclusive = true }
+                            NavigationBarItem(
+                                selected = isSelected,
+                                onClick  = {
+                                    if (!isSelected) {
+                                        item.onSelect()
+                                    }
+                                },
+                                icon     = {
+                                    Icon(
+                                        imageVector        = item.icon,
+                                        contentDescription = item.label
+                                    )
+                                },
+                                label    = { Text(item.label) },
+                                colors   = NavigationBarItemDefaults.colors(
+                                    selectedIconColor   = AquaOrange,
+                                    selectedTextColor   = AquaOrange,
+                                    indicatorColor      = AquaSurfaceVariant,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            )
+                        }
                     }
                 }
-            )
+            }
+        ) { innerPadding ->
+            NavHost(
+                navController    = navController,
+                startDestination = Routes.LOGIN
+            ) {
+                // ── Login ────────────────────────────────────────────────────────────
+                composable(Routes.LOGIN) {
+                    LoginScreen(
+                        authViewModel  = authViewModel,
+                        onLoginSuccess = {
+                            navController.navigate(Routes.DASHBOARD) {
+                                popUpTo(Routes.LOGIN) { inclusive = true }
+                            }
+                        }
+                    )
+                }
+
+                // ── Dashboard ────────────────────────────────────────────────────────
+                composable(Routes.DASHBOARD) {
+                    val user = loggedInUser ?: return@composable
+                    DashboardScreen(
+                        repository             = repository,
+                        loggedInUser           = user,
+                        paddingValues          = innerPadding,
+                        onLogout               = doLogout,
+                        onNavigateToPlanner    = { navController.navigate(Routes.PLANNER) },
+                        onNavigateToHistory    = { navController.navigate(Routes.HISTORY) },
+                        onNavigateToReports    = { navController.navigate(Routes.REPORTS) },
+                        onNavigateToProfile    = { navController.navigate(Routes.PROFILE) },
+                        onNavigateToChecklist  = { planId ->
+                            navController.navigate(
+                                Routes.checklistRoute(planId, ChecklistType.PRE, user.id, user.id)
+                            )
+                        }
+                    )
+                }
+
+                // ── Planificador (Ruta Protegida por RBAC) ───────────────────────────
+                composable(Routes.PLANNER) {
+                    val user = loggedInUser ?: return@composable
+                    if (user.role.isDiver()) {
+                        LaunchedEffect(Unit) {
+                            navController.navigate(Routes.DASHBOARD) {
+                                popUpTo(Routes.DASHBOARD) { inclusive = true }
+                            }
+                        }
+                        return@composable
+                    }
+
+                    PlannerScreen(
+                        repository            = repository,
+                        paddingValues         = innerPadding,
+                        onNavigateBack        = { navController.popBackStack() },
+                        onNavigateToChecklist = { planId ->
+                            navController.navigate(
+                                Routes.checklistRoute(planId, ChecklistType.PRE, user.id, user.id)
+                            )
+                        }
+                    )
+                }
+
+                // ── Historial (Acceso universal) ──────────────────────────────────────
+                composable(Routes.HISTORY) {
+                    val user = loggedInUser ?: return@composable
+                    HistoryScreen(
+                        repository    = repository,
+                        loggedInUser  = user,
+                        paddingValues = innerPadding
+                    )
+                }
+
+                // ── Informes (Ruta Protegida por RBAC) ─────────────────────────────────
+                composable(Routes.REPORTS) {
+                    val user = loggedInUser ?: return@composable
+                    if (user.role.isDiver()) {
+                        LaunchedEffect(Unit) {
+                            navController.navigate(Routes.DASHBOARD) {
+                                popUpTo(Routes.DASHBOARD) { inclusive = true }
+                            }
+                        }
+                        return@composable
+                    }
+
+                    ReportsScreen(
+                        repository    = repository,
+                        paddingValues = innerPadding
+                    )
+                }
+
+                // ── Perfil (Acceso universal para todos los roles) ────────────────────
+                composable(Routes.PROFILE) {
+                    val user = loggedInUser ?: return@composable
+                    ProfileScreen(
+                        loggedInUser  = user,
+                        onLogout      = doLogout,
+                        paddingValues = innerPadding
+                    )
+                }
+
+                // ── Checklist (Ruta Protegida por RBAC) ───────────────────────────────
+                composable(
+                    route     = Routes.CHECKLIST,
+                    arguments = listOf(
+                        navArgument("planId")       { type = NavType.IntType },
+                        navArgument("type")         { type = NavType.StringType },
+                        navArgument("supervisorId") { type = NavType.IntType },
+                        navArgument("diverId")      { type = NavType.IntType }
+                    )
+                ) { backStackEntry ->
+                    val user = loggedInUser ?: return@composable
+                    if (user.role.isDiver()) {
+                        LaunchedEffect(Unit) {
+                            navController.navigate(Routes.DASHBOARD) {
+                                popUpTo(Routes.DASHBOARD) { inclusive = true }
+                            }
+                        }
+                        return@composable
+                    }
+
+                    val planId       = backStackEntry.arguments?.getInt("planId")       ?: return@composable
+                    val typeStr      = backStackEntry.arguments?.getString("type")       ?: "PRE"
+                    val supervisorId = backStackEntry.arguments?.getInt("supervisorId") ?: return@composable
+                    val diverId      = backStackEntry.arguments?.getInt("diverId")       ?: return@composable
+                    val checkType    = ChecklistType.valueOf(typeStr)
+
+                    ChecklistScreen(
+                        repository    = repository,
+                        planId        = planId,
+                        checklistType = checkType,
+                        supervisorId  = supervisorId,
+                        diverId       = diverId,
+                        onFinish      = {
+                            navController.navigate(Routes.DASHBOARD) {
+                                popUpTo(Routes.DASHBOARD) { inclusive = true }
+                            }
+                        }
+                    )
+                }
+            }
         }
     }
 }
+
 

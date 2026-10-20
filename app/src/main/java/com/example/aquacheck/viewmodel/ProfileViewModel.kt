@@ -3,91 +3,136 @@ package com.example.aquacheck.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.aquacheck.model.local.entities.ProfileCategory
 import com.example.aquacheck.model.local.entities.User
-import com.example.aquacheck.model.repository.AquaCheckRepository
+import com.example.aquacheck.model.local.entities.UserRole
+import com.example.aquacheck.model.local.entities.toProfileCategory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * ViewModel del módulo Perfil de Usuario.
+ * ViewModel del módulo Perfil de Usuario con soporte adaptativo por roles (Sprint 6).
  *
- * Su responsabilidad es doble:
- * 1. **Exponer los datos del usuario activo** para que [ProfileScreen] los muestre
- *    en campos de solo lectura.
- * 2. **Gestionar la acción de cerrar sesión**, notificando a la UI para que
- *    limpie el back stack y regrese al Login.
+ * Responsabilidades:
+ * 1. **Exponer la identidad y rol del usuario activo**, clasificándolo automáticamente
+ *    en [ProfileCategory.OPERATIVE] (Buzos y Supervisores) o [ProfileCategory.ADMINISTRATIVE]
+ *    (Jefes de Centro y Prevencionistas).
+ * 2. **Proveer métricas y credenciales simuladas** requeridas por la normativa marítima chilena
+ *    (DIRECTEMAR) para el personal operativo, y estadísticas de auditoría para roles administrativos.
+ * 3. **Gestionar la selección interactiva** del nivel de buzo acreditado y la auto-declaración
+ *    de aptitud física pre-faena.
+ * 4. **Gestionar el cierre de sesión** y la confirmación de guardado de datos simulados.
  *
- * Los datos del perfil son de solo lectura en el MVP: el alta de usuarios
- * la gestiona RRHH externamente. El botón "Guardar cambios" simula la acción
- * visualmente pero no persiste cambios reales en la BD.
- *
- * @param loggedInUser El usuario cuya sesión está activa. Se recibe desde [AppNavigation]
- *        a través de la fábrica, evitando una segunda consulta a Room.
- * @param onLogout Callback que invoca [AuthViewModel.logout] en el nivel del NavGraph,
- *        garantizando que el estado de sesión se limpie antes de navegar al Login.
+ * @param loggedInUser El usuario cuya sesión está activa. Inyectado vía [Factory].
+ * @param onLogout Callback que limpia la sesión en el NavGraph y redirige al Login.
  */
 class ProfileViewModel(
     val loggedInUser: User,
     private val onLogout: () -> Unit
 ) : ViewModel() {
 
-    // ─── Datos del perfil en edición ─────────────────────────────────────────
+    // ─── Clasificación RBAC y Categoría ───────────────────────────────────────
+
+    /** Rol del usuario logueado en el sistema. */
+    val userRole: UserRole = loggedInUser.role
 
     /**
-     * Nombre visible del usuario. En el MVP no se persiste, solo se muestra.
-     * Al hacer clic en "Guardar cambios", se emitiría [saveSuccess] como señal visual.
+     * Categoría del perfil ([ProfileCategory.OPERATIVE] o [ProfileCategory.ADMINISTRATIVE])
+     * calculada a partir del rol para determinar la UI especializada.
      */
+    val profileCategory: ProfileCategory = userRole.toProfileCategory()
+
+    // ─── Datos Generales y de Contacto ────────────────────────────────────────
+
+    /** Nombre visible del usuario. */
     private val _displayName = MutableStateFlow(loggedInUser.name)
     val displayName: StateFlow<String> = _displayName.asStateFlow()
 
     /**
-     * Email de contacto simulado. Generado automáticamente a partir del nombre del usuario
-     * para que el campo no aparezca vacío. En producción, vendría de la tabla [User].
+     * Email institucional simulado, generado a partir del nombre corporativo.
      */
     val simulatedEmail: String =
         "${loggedInUser.name.lowercase().replace(" ", ".")}@aquachile.cl"
 
     /**
-     * Centro de operaciones simulado. Representaría el centro físico asignado al usuario
-     * en el sistema de RRHH. En el MVP todos los usuarios comparten el mismo centro.
+     * Centro de cultivo o base acuícola asignada al usuario.
      */
-    val simulatedCenter: String = "Centro Puerto Montt — Región de Los Lagos"
+    val simulatedCenter: String = "Centro Melinka — Región de Aysén"
+
+    // ─── Datos Operativos (Buzos y Supervisores) ──────────────────────────────
+
+    /** Matrícula oficial de la Dirección General del Territorio Marítimo (DIRECTEMAR). */
+    val maritimeRegistration: String = "DIR-MAR-39120-B"
+
+    /** Fecha de vencimiento del examen médico ocupacional hiperbárico. */
+    val hyperbaricExamValidity: String = "Vigente hasta 2027-01-20"
+
+    /** Cantidad total de inmersiones certificadas en la bitácora del buzo. */
+    val totalLoggedDives: Int = 142
+
+    /** Opciones de nivel de acreditación técnica según el D.S. N° 752. */
+    val diverLevels: List<String> = listOf("Básico", "Intermedio", "Comercial", "Especialista")
+
+    /** Nivel de buzo seleccionado/acreditado actualmente. */
+    private val _selectedDiverLevel = MutableStateFlow("Comercial")
+    val selectedDiverLevel: StateFlow<String> = _selectedDiverLevel.asStateFlow()
+
+    /** Estado legal del contrato y cobertura de seguro hiperbárico. */
+    val contractStatus: String = "Vigente / Activo (AquaChile S.A.)"
+
+    /** Opciones para la auto-declaración médica y física pre-inmersión. */
+    val physicalStatusOptions: List<String> = listOf("Óptimo", "Regular", "Enfermo")
+
+    /** Estado físico auto-declarado por el operario antes de la faena. */
+    private val _selectedPhysicalStatus = MutableStateFlow("Óptimo")
+    val selectedPhysicalStatus: StateFlow<String> = _selectedPhysicalStatus.asStateFlow()
+
+    // ─── Datos Administrativos (Jefe de Centro y Prevencionista) ──────────────
+
+    /** Total de listas de chequeo de seguridad revisadas y auditadas. */
+    val completedChecklistsCount: Int = 12
+
+    /** Total de planes de inmersión en supervisión activa. */
+    val activePlansCount: Int = 3
+
+    /** Tasa global de conformidad y aprobación de seguridad en el centro. */
+    val approvalRate: String = "98%"
 
     // ─── Señales de UI ────────────────────────────────────────────────────────
 
-    /**
-     * Señal de un solo disparo que notifica a la UI que el "guardado" fue exitoso.
-     * En el MVP solo muestra retroalimentación visual (ej. Toast o cambio de FAB).
-     * Se reinicia con [onSaveHandled].
-     */
+    /** Notificación de confirmación tras simular guardado de cambios. */
     private val _saveSuccess = MutableStateFlow(false)
     val saveSuccess: StateFlow<Boolean> = _saveSuccess.asStateFlow()
 
-    // ─── Acciones ─────────────────────────────────────────────────────────────
+    // ─── Acciones e Interacciones ─────────────────────────────────────────────
+
+    /** Actualiza el nivel de buzo acreditado seleccionado por el usuario. */
+    fun selectDiverLevel(level: String) {
+        _selectedDiverLevel.value = level
+    }
+
+    /** Actualiza la auto-declaración de estado físico diario del operario. */
+    fun selectPhysicalStatus(status: String) {
+        _selectedPhysicalStatus.value = status
+    }
 
     /**
-     * Simula el guardado de cambios del perfil.
-     * En una versión con backend, aquí se haría un PUT al API de RRHH.
+     * Simula el guardado de modificaciones del perfil o de la declaración médica.
      */
     fun saveProfile() {
         viewModelScope.launch {
-            // Simulación: simplemente notificamos éxito sin escribir en BD.
             _saveSuccess.value = true
         }
     }
 
-    /** Reinicia la señal [saveSuccess] tras que la UI la procesa. */
+    /** Restablece la bandera [saveSuccess] una vez que la UI ha emitido el feedback. */
     fun onSaveHandled() {
         _saveSuccess.value = false
     }
 
-    /**
-     * Delega el cierre de sesión al callback inyectado.
-     * Separar la lógica de navegación del ViewModel es una práctica MVVM estricta:
-     * el ViewModel no debe conocer el [androidx.navigation.NavController] directamente.
-     */
+    /** Dispara el cierre de sesión mediante el callback del NavGraph. */
     fun logout() {
         onLogout()
     }
@@ -95,8 +140,7 @@ class ProfileViewModel(
     // ─── Factory ─────────────────────────────────────────────────────────────
 
     /**
-     * Fábrica que inyecta el usuario logueado y el callback de logout.
-     * El callback viene de [AppNavigation], que sí tiene acceso al NavController.
+     * Fábrica de creación de instancias de [ProfileViewModel].
      */
     class Factory(
         private val loggedInUser: User,
@@ -111,3 +155,4 @@ class ProfileViewModel(
         }
     }
 }
+

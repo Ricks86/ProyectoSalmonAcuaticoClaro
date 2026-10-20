@@ -1,6 +1,12 @@
 package com.example.aquacheck.view.screens
 
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,14 +39,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -97,6 +111,31 @@ fun ChecklistScreen(
     val answers   by viewModel.answers.collectAsState()
     val confirmed by viewModel.checklistConfirmed.collectAsState()
 
+    // Variable reactiva para recordar qué ítem disparó la captura o selección multimedia
+    var currentMediaItemId by remember { mutableStateOf<Int?>(null) }
+
+    // ── Recurso Nativo 2A: Selector de imágenes nativo de Android (Photo Picker) ──
+    // Contrato PickVisualMedia: no requiere permisos de almacenamiento en el AndroidManifest.
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        val itemId = currentMediaItemId
+        if (uri != null && itemId != null) {
+            viewModel.setPhotoUri(itemId, uri.toString())
+        }
+    }
+
+    // ── Recurso Nativo 2B: Captura rápida de cámara (TakePicturePreview) ──────────
+    // Contrato TakePicturePreview: retorna un Bitmap en memoria sin requerir FileProvider.
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicturePreview()
+    ) { bitmap: Bitmap? ->
+        val itemId = currentMediaItemId
+        if (bitmap != null && itemId != null) {
+            viewModel.setPhotoBitmap(itemId, bitmap)
+        }
+    }
+
     // Navegar al Dashboard cuando el checklist sea confirmado exitosamente.
     LaunchedEffect(confirmed) {
         if (confirmed) {
@@ -119,7 +158,16 @@ fun ChecklistScreen(
         items            = items,
         answers          = answers,
         onUpdateAnswer   = { itemId, status -> viewModel.updateAnswer(itemId, status) },
-        onAttachPhoto    = { itemId -> viewModel.attachMockPhoto(itemId) },
+        onPickPhoto      = { itemId ->
+            currentMediaItemId = itemId
+            photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        },
+        onTakePhoto      = { itemId ->
+            currentMediaItemId = itemId
+            cameraLauncher.launch(null)
+        },
         onConfirm        = { viewModel.confirmChecklist() }
     )
 }
@@ -130,15 +178,15 @@ fun ChecklistScreen(
  * Componente visual puro del Checklist Digital. Stateless.
  *
  * Renderiza la lista completa de ítems de la plantilla, permitiendo al Supervisor
- * evaluar cada uno y adjuntar evidencia fotográfica simulada. El FAB de confirmación
- * queda visible mientras el Supervisor navega por la lista.
+ * evaluar cada uno y adjuntar evidencia fotográfica real mediante recursos nativos.
  *
  * @param plan El plan cuyo contexto se muestra en el encabezado.
  * @param checklistType Indica si es Pre o Post para el título del formulario.
  * @param items Lista de preguntas de seguridad cargadas desde la plantilla.
  * @param answers Mapa de borradores indexado por [TemplateItem.id].
  * @param onUpdateAnswer Callback al seleccionar un [AnswerStatus] para un ítem.
- * @param onAttachPhoto Callback al presionar el botón de evidencia fotográfica simulada.
+ * @param onPickPhoto Callback para abrir el Photo Picker nativo del sistema para un ítem.
+ * @param onTakePhoto Callback para abrir la cámara nativa y capturar un Bitmap para un ítem.
  * @param onConfirm Callback al presionar "Firmar y Confirmar Checklist".
  */
 @Composable
@@ -148,7 +196,8 @@ fun ChecklistContent(
     items          : List<TemplateItem>,
     answers        : Map<Int, DraftAnswer>,
     onUpdateAnswer : (Int, AnswerStatus) -> Unit,
-    onAttachPhoto  : (Int) -> Unit,
+    onPickPhoto    : (Int) -> Unit,
+    onTakePhoto    : (Int) -> Unit,
     onConfirm      : () -> Unit
 ) {
     val checklistTitle = when (checklistType) {
@@ -196,7 +245,7 @@ fun ChecklistContent(
                 }
             }
 
-            // ── Ítems del checklist ───────────────────────────────────────────
+            // ── Ítems del checklist con recursos nativos ───────────────────────
             itemsIndexed(items) { index, item ->
                 val draft = answers[item.id]
                 ChecklistItemCard(
@@ -204,7 +253,8 @@ fun ChecklistContent(
                     item           = item,
                     draft          = draft,
                     onStatusSelect = { status -> onUpdateAnswer(item.id, status) },
-                    onAttachPhoto  = { onAttachPhoto(item.id) }
+                    onPickPhoto    = { onPickPhoto(item.id) },
+                    onTakePhoto    = { onTakePhoto(item.id) }
                 )
             }
 
@@ -261,14 +311,15 @@ fun ChecklistHeader(plan: ImmersionPlan, title: String) {
  * Contiene:
  * - El enunciado de la pregunta numerado.
  * - Tres [FilterChip] de selección exclusiva para el estado ([AnswerStatus]).
- * - Un botón de cámara simulada si el ítem requiere foto o si el Supervisor desea agregarla.
- * - Un indicador visual de la foto adjuntada (nombre del archivo).
+ * - Botones nativos para captura con cámara (`TakePicturePreview`) y selección de galería (`PickVisualMedia`).
+ * - Indicador visual en verde (icono de check + URI real o miniatura de Bitmap capturado).
  *
  * @param index Número de orden del ítem en la lista (para mostrar "1.", "2.", etc.).
  * @param item La pregunta de seguridad a evaluar.
  * @param draft El borrador de la respuesta actual (o `null` si no se respondió).
  * @param onStatusSelect Callback al seleccionar un estado para este ítem.
- * @param onAttachPhoto Callback al presionar el botón de evidencia fotográfica simulada.
+ * @param onPickPhoto Callback al presionar el botón de selección de galería (Photo Picker nativo).
+ * @param onTakePhoto Callback al presionar el botón de captura rápida con cámara (Bitmap nativo).
  */
 @Composable
 fun ChecklistItemCard(
@@ -276,7 +327,8 @@ fun ChecklistItemCard(
     item          : TemplateItem,
     draft         : DraftAnswer?,
     onStatusSelect: (AnswerStatus) -> Unit,
-    onAttachPhoto : () -> Unit
+    onPickPhoto   : () -> Unit,
+    onTakePhoto   : () -> Unit
 ) {
     OutlinedCard(
         modifier = Modifier.fillMaxWidth(),
@@ -333,51 +385,137 @@ fun ChecklistItemCard(
                             selectedLeadingIconColor = color
                         ),
                         border   = FilterChipDefaults.filterChipBorder(
-                            enabled          = true,
-                            selected         = draft?.status == status,
-                            borderColor      = AquaSurfaceVariant,
+                            enabled             = true,
+                            selected            = draft?.status == status,
+                            borderColor         = AquaSurfaceVariant,
                             selectedBorderColor = color
                         )
                     )
                 }
             }
 
-            // Sección de evidencia fotográfica
-            if (item.requiresPhoto || draft?.mockImageUri != null) {
+            // ── Sección de evidencia fotográfica (Recurso Nativo) ─────────────
+            val hasEvidence = draft?.photoBitmap != null || draft?.mockImageUri != null
+            if (item.requiresPhoto || hasEvidence) {
                 Spacer(Modifier.height(8.dp))
                 HorizontalDivider(color = AquaSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
 
-                if (draft?.mockImageUri != null) {
-                    // Indicador visual: foto ya adjuntada
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector        = Icons.Default.Check,
-                            contentDescription = "Foto adjuntada",
-                            tint               = AquaSuccess,
-                            modifier           = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text  = draft.mockImageUri,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = AquaSuccess
-                        )
+                if (hasEvidence) {
+                    // Indicador visual en verde: evidencia capturada y vinculada
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier          = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector        = Icons.Default.Check,
+                                contentDescription = "Foto adjuntada",
+                                tint               = AquaSuccess,
+                                modifier           = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+
+                            if (draft?.photoBitmap != null) {
+                                // Miniatura renderizada nativamente en Compose con asImageBitmap()
+                                Image(
+                                    bitmap             = draft.photoBitmap.asImageBitmap(),
+                                    contentDescription = "Miniatura evidencia cámara",
+                                    modifier           = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(6.dp)),
+                                    contentScale       = ContentScale.Crop
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text       = "Cámara Nativa (Bitmap)",
+                                        style      = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color      = AquaSuccess
+                                    )
+                                    Text(
+                                        text       = draft.mockImageUri ?: "captura_camara.jpg",
+                                        style      = MaterialTheme.typography.bodySmall,
+                                        color      = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines   = 1,
+                                        overflow   = TextOverflow.Ellipsis
+                                    )
+                                }
+                            } else {
+                                // Evidencia seleccionada con Photo Picker (URI del sistema)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text       = "Photo Picker (Galería)",
+                                        style      = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color      = AquaSuccess
+                                    )
+                                    Text(
+                                        text       = draft?.mockImageUri ?: "",
+                                        style      = MaterialTheme.typography.bodySmall,
+                                        color      = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines   = 1,
+                                        overflow   = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        // Opciones para cambiar o reintentar la evidencia
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(
+                                onClick        = onTakePhoto,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text("Reintentar Foto", style = MaterialTheme.typography.labelSmall, color = AquaOrange)
+                            }
+                            TextButton(
+                                onClick        = onPickPhoto,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text("Cambiar de Galería", style = MaterialTheme.typography.labelSmall, color = AquaOrange)
+                            }
+                        }
                     }
                 } else {
-                    // Botón para simular la adjunción de foto
-                    Button(
-                        onClick  = onAttachPhoto,
-                        colors   = ButtonDefaults.buttonColors(
-                            containerColor = AquaSurfaceVariant
-                        ),
-                        shape    = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text  = "📷  Adjuntar evidencia",
-                            style = MaterialTheme.typography.labelSmall
-                        )
+                    // Botones interactivos para captura nativa de evidencia
+                    Column {
+                        if (item.requiresPhoto) {
+                            Text(
+                                text       = "⚠️ Este ítem requiere evidencia fotográfica obligatoria",
+                                style      = MaterialTheme.typography.labelSmall,
+                                color      = AquaOrange
+                            )
+                            Spacer(Modifier.height(6.dp))
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier              = Modifier.fillMaxWidth()
+                        ) {
+                            // Botón 1: Cámara rápida nativa (TakePicturePreview)
+                            Button(
+                                onClick        = onTakePhoto,
+                                colors         = ButtonDefaults.buttonColors(containerColor = AquaNavy),
+                                shape          = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier       = Modifier.weight(1f)
+                            ) {
+                                Text("📷  Tomar Foto", style = MaterialTheme.typography.labelSmall)
+                            }
+
+                            // Botón 2: Selector nativo de fotos (PickVisualMedia)
+                            Button(
+                                onClick        = onPickPhoto,
+                                colors         = ButtonDefaults.buttonColors(containerColor = AquaSurfaceVariant),
+                                shape          = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier       = Modifier.weight(1f)
+                            ) {
+                                Text("🖼️  Galería", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
                     }
                 }
             }
@@ -409,10 +547,11 @@ fun ChecklistContentPreview() {
             items          = mockItems,
             answers        = mapOf(
                 1 to DraftAnswer(1, AnswerStatus.APROBADO),
-                2 to DraftAnswer(2, null, "evidencia_umbilical.png")
+                2 to DraftAnswer(2, null, "content://media/picker/0")
             ),
             onUpdateAnswer = { _, _ -> },
-            onAttachPhoto  = {},
+            onPickPhoto    = {},
+            onTakePhoto    = {},
             onConfirm      = {}
         )
     }
