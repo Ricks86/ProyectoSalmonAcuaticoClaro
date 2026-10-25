@@ -21,15 +21,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -40,6 +44,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,7 +61,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +73,7 @@ import com.example.aquacheck.model.local.entities.ChecklistType
 import com.example.aquacheck.model.local.entities.ImmersionPlan
 import com.example.aquacheck.model.local.entities.ImmersionStatus
 import com.example.aquacheck.model.local.entities.TemplateItem
+import com.example.aquacheck.model.local.entities.User
 import com.example.aquacheck.model.local.entities.displayName
 import com.example.aquacheck.model.repository.AquaCheckRepository
 import com.example.aquacheck.ui.theme.AquaCheckTheme
@@ -84,17 +90,20 @@ import com.example.aquacheck.viewmodel.DraftAnswer
 // ─── Pantalla Checklist (Stateful) ────────────────────────────────────────────
 
 /**
- * Pantalla del Checklist Digital.
+ * Pantalla del Checklist Digital de Seguridad.
  *
- * Recibe los identificadores del contexto de ejecución y construye el [ChecklistViewModel]
- * con la fábrica correspondiente. Observa [ChecklistViewModel.checklistConfirmed] para
- * navegar al Dashboard automáticamente tras confirmar el chequeo.
+ * Cumple con el Principio de Desacoplamiento MVVM y los indicadores IE 2.1.2 e IE 2.2.1:
+ * - Toda la lógica de validación reside en [ChecklistViewModel].
+ * - Firma digital automática conectada a la cuenta activa autenticada ([loggedInUser]).
+ * - Resuelve dinámicamente la dotación de buzos asignada al plan desde la base de datos.
+ * - Validación obligatoria de la Declaración Jurada de Responsabilidad del Supervisor (DIRECTEMAR).
+ * - Registra evidencias multimedia nativas (`TakePicturePreview` y `PickVisualMedia`).
  *
  * @param repository Repositorio de datos para el ViewModel.
  * @param planId Id del [ImmersionPlan] cuyo checklist se ejecutará.
  * @param checklistType Tipo de chequeo: [ChecklistType.PRE] o [ChecklistType.POST].
- * @param supervisorId Id del Supervisor que firma el chequeo.
- * @param diverId Id del Buzo inspeccionado.
+ * @param loggedInUser Usuario autenticado actualmente en la app (Supervisor a cargo).
+ * @param defaultDiverId Id por defecto de respaldo si no hay dotación asignada.
  * @param onNavigateBack Callback invocado al presionar el botón atrás en la barra superior.
  * @param onFinish Callback invocado tras confirmar el checklist. Navega al Dashboard.
  */
@@ -103,27 +112,32 @@ fun ChecklistScreen(
     repository    : AquaCheckRepository,
     planId        : Int,
     checklistType : ChecklistType,
-    supervisorId  : Int,
-    diverId       : Int,
+    loggedInUser  : User,
+    defaultDiverId: Int = 1,
     onNavigateBack: () -> Unit = {},
     onFinish      : () -> Unit
 ) {
     val viewModel: ChecklistViewModel = viewModel(
         factory = ChecklistViewModel.Factory(
-            repository, planId, checklistType, supervisorId, diverId
+            repository, planId, checklistType, loggedInUser, defaultDiverId
         )
     )
 
-    val plan      by viewModel.plan.collectAsState()
-    val items     by viewModel.items.collectAsState()
-    val answers   by viewModel.answers.collectAsState()
-    val confirmed by viewModel.checklistConfirmed.collectAsState()
+    val plan                   by viewModel.plan.collectAsState()
+    val items                  by viewModel.items.collectAsState()
+    val answers                by viewModel.answers.collectAsState()
+    val confirmed              by viewModel.checklistConfirmed.collectAsState()
+    val supervisorSignature    by viewModel.supervisorSignature.collectAsState()
+    val diverSignature         by viewModel.diverSignature.collectAsState()
+    val supervisorSigError     by viewModel.supervisorSignatureError.collectAsState()
+    val diverSigError          by viewModel.diverSignatureError.collectAsState()
+    val responsibilityAccepted by viewModel.responsibilityAccepted.collectAsState()
+    val responsibilityError    by viewModel.responsibilityError.collectAsState()
+    val validationError        by viewModel.validationErrorMessage.collectAsState()
 
-    // Variable reactiva para recordar qué ítem disparó la captura o selección multimedia
     var currentMediaItemId by remember { mutableStateOf<Int?>(null) }
 
     // ── Recurso Nativo 2A: Selector de imágenes nativo de Android (Photo Picker) ──
-    // Contrato PickVisualMedia: no requiere permisos de almacenamiento en el AndroidManifest.
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
@@ -134,7 +148,6 @@ fun ChecklistScreen(
     }
 
     // ── Recurso Nativo 2B: Captura rápida de cámara (TakePicturePreview) ──────────
-    // Contrato TakePicturePreview: retorna un Bitmap en memoria sin requerir FileProvider.
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicturePreview()
     ) { bitmap: Bitmap? ->
@@ -144,7 +157,7 @@ fun ChecklistScreen(
         }
     }
 
-    // Navegar al Dashboard cuando el checklist sea confirmado exitosamente.
+    // Navegar al Dashboard cuando el checklist sea confirmado exitosamente
     LaunchedEffect(confirmed) {
         if (confirmed) {
             viewModel.onConfirmHandled()
@@ -152,9 +165,34 @@ fun ChecklistScreen(
         }
     }
 
+    // ── Diálogo de Alerta de Validación (Sprint 8: IE 2.1.2) ───────────────────
+    if (validationError != null) {
+        AlertDialog(
+            onDismissRequest = { viewModel.clearValidationErrorMessage() },
+            title = {
+                Text(
+                    text       = "⚠️ Validación Requerida",
+                    fontWeight = FontWeight.Bold,
+                    color      = AquaOrange
+                )
+            },
+            text = {
+                Text(
+                    text  = validationError ?: "",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.clearValidationErrorMessage() }) {
+                    Text("Entendido", color = AquaOrange, fontWeight = FontWeight.Bold)
+                }
+            },
+            containerColor = AquaNavy
+        )
+    }
+
     val currentPlan = plan
     if (currentPlan == null) {
-        // Estado de carga: muestra un indicador reactivo mientras el Flow de Room resuelve el plan asíncronamente.
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = AquaOrange)
         }
@@ -162,23 +200,33 @@ fun ChecklistScreen(
     }
 
     ChecklistContent(
-        plan             = currentPlan,
-        checklistType    = checklistType,
-        items            = items,
-        answers          = answers,
-        onUpdateAnswer   = { itemId, status -> viewModel.updateAnswer(itemId, status) },
-        onPickPhoto      = { itemId ->
+        plan                        = currentPlan,
+        checklistType               = checklistType,
+        items                       = items,
+        answers                     = answers,
+        supervisorSignature         = supervisorSignature,
+        diverSignature              = diverSignature,
+        supervisorSigError          = supervisorSigError,
+        diverSigError               = diverSigError,
+        responsibilityAccepted      = responsibilityAccepted,
+        responsibilityError         = responsibilityError,
+        onUpdateAnswer              = { itemId, status -> viewModel.updateAnswer(itemId, status) },
+        onObservationChange         = { itemId, text -> viewModel.setObservation(itemId, text) },
+        onSupervisorSignatureChange = { viewModel.setSupervisorSignature(it) },
+        onDiverSignatureChange      = { viewModel.setDiverSignature(it) },
+        onResponsibilityChange      = { viewModel.setResponsibilityAccepted(it) },
+        onPickPhoto                 = { itemId ->
             currentMediaItemId = itemId
             photoPickerLauncher.launch(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
             )
         },
-        onTakePhoto      = { itemId ->
+        onTakePhoto                 = { itemId ->
             currentMediaItemId = itemId
             cameraLauncher.launch(null)
         },
-        onNavigateBack   = onNavigateBack,
-        onConfirm        = { viewModel.confirmChecklist() }
+        onNavigateBack              = onNavigateBack,
+        onConfirm                   = { viewModel.confirmChecklist() }
     )
 }
 
@@ -186,37 +234,41 @@ fun ChecklistScreen(
 
 /**
  * Componente visual puro del Checklist Digital. Stateless.
- *
- * Renderiza la lista completa de ítems de la plantilla, permitiendo al Supervisor
- * evaluar cada uno y adjuntar evidencia fotográfica real mediante recursos nativos.
- *
- * @param plan El plan cuyo contexto se muestra en el encabezado.
- * @param checklistType Indica si es Pre o Post para el título del formulario.
- * @param items Lista de preguntas de seguridad cargadas desde la plantilla.
- * @param answers Mapa de borradores indexado por [TemplateItem.id].
- * @param onUpdateAnswer Callback al seleccionar un [AnswerStatus] para un ítem.
- * @param onPickPhoto Callback para abrir el Photo Picker nativo del sistema para un ítem.
- * @param onTakePhoto Callback para abrir la cámara nativa y capturar un Bitmap para un ítem.
- * @param onNavigateBack Callback para volver a la pantalla anterior.
- * @param onConfirm Callback al presionar "Firmar y Confirmar Checklist".
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChecklistContent(
-    plan           : ImmersionPlan,
-    checklistType  : ChecklistType,
-    items          : List<TemplateItem>,
-    answers        : Map<Int, DraftAnswer>,
-    onUpdateAnswer : (Int, AnswerStatus) -> Unit,
-    onPickPhoto    : (Int) -> Unit,
-    onTakePhoto    : (Int) -> Unit,
-    onNavigateBack : () -> Unit = {},
-    onConfirm      : () -> Unit
+    plan                       : ImmersionPlan,
+    checklistType              : ChecklistType,
+    items                      : List<TemplateItem>,
+    answers                    : Map<Int, DraftAnswer>,
+    supervisorSignature        : String = "",
+    diverSignature             : String = "",
+    supervisorSigError         : String? = null,
+    diverSigError              : String? = null,
+    responsibilityAccepted     : Boolean = false,
+    responsibilityError        : String? = null,
+    onUpdateAnswer             : (Int, AnswerStatus) -> Unit,
+    onObservationChange        : (Int, String) -> Unit = { _, _ -> },
+    onSupervisorSignatureChange: (String) -> Unit = {},
+    onDiverSignatureChange     : (String) -> Unit = {},
+    onResponsibilityChange     : (Boolean) -> Unit = {},
+    onPickPhoto                : (Int) -> Unit,
+    onTakePhoto                : (Int) -> Unit,
+    onNavigateBack             : () -> Unit = {},
+    onConfirm                  : () -> Unit
 ) {
     val checklistTitle = when (checklistType) {
         ChecklistType.PRE  -> "Chequeo Pre-Inmersión"
         ChecklistType.POST -> "Chequeo Post-Inmersión"
     }
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor   = AquaOrange,
+        unfocusedBorderColor = AquaSurfaceVariant,
+        focusedLabelColor    = AquaOrange,
+        cursorColor          = AquaOrange
+    )
 
     Scaffold(
         topBar = {
@@ -257,7 +309,7 @@ fun ChecklistContent(
                 .fillMaxSize()
                 .padding(innerPadding),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // ── Encabezado del chequeo ────────────────────────────────────────
             item {
@@ -283,20 +335,163 @@ fun ChecklistContent(
                 }
             }
 
-            // ── Ítems del checklist con recursos nativos ───────────────────────
+            // ── Ítems del checklist con recursos nativos y validación ─────────
             itemsIndexed(items) { index, item ->
                 val draft = answers[item.id]
                 ChecklistItemCard(
-                    index          = index + 1,
-                    item           = item,
-                    draft          = draft,
-                    onStatusSelect = { status -> onUpdateAnswer(item.id, status) },
-                    onPickPhoto    = { onPickPhoto(item.id) },
-                    onTakePhoto    = { onTakePhoto(item.id) }
+                    index               = index + 1,
+                    item                = item,
+                    draft               = draft,
+                    fieldColors         = fieldColors,
+                    onStatusSelect      = { status -> onUpdateAnswer(item.id, status) },
+                    onObservationChange = { text -> onObservationChange(item.id, text) },
+                    onPickPhoto         = { onPickPhoto(item.id) },
+                    onTakePhoto         = { onTakePhoto(item.id) }
                 )
             }
 
-            // Espacio para que el FAB no tape el último ítem
+            // ── Sección de Certificación, Dotación y Firma Digital Automática ──
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape    = RoundedCornerShape(12.dp),
+                    colors   = CardDefaults.cardColors(containerColor = AquaNavy),
+                    border   = if (supervisorSigError != null || diverSigError != null || responsibilityError != null) {
+                        BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+                    } else BorderStroke(1.dp, AquaSurfaceVariant)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text       = "✍️ Certificación y Autorización de Faena (DIRECTEMAR)",
+                            style      = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color      = AquaOrange
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text  = "Firma digital automática vinculada a la sesión activa y dotación de buceo asignada:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(14.dp))
+
+                        // Credencial digital del Supervisor a cargo
+                        OutlinedCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors   = CardDefaults.outlinedCardColors(containerColor = AquaSurface),
+                            border   = BorderStroke(1.dp, AquaSurfaceVariant)
+                        ) {
+                            Row(
+                                modifier          = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector        = Icons.Default.CheckCircle,
+                                    contentDescription = "Firma digital",
+                                    tint               = AquaSuccess,
+                                    modifier           = Modifier.size(24.dp)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text       = "Supervisor a Cargo (Firma Digital Automática)",
+                                        style      = MaterialTheme.typography.labelSmall,
+                                        color      = AquaOrange,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text       = supervisorSignature.ifBlank { "Sesión no autenticada" },
+                                        style      = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text       = "Identidad certificada mediante cuenta activa en el sistema",
+                                        style      = MaterialTheme.typography.bodySmall,
+                                        color      = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+
+                        // Credencial digital de la Dotación de Buzo(s) Asignada
+                        OutlinedCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors   = CardDefaults.outlinedCardColors(containerColor = AquaSurface),
+                            border   = BorderStroke(1.dp, AquaSurfaceVariant)
+                        ) {
+                            Row(
+                                modifier          = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector        = Icons.Default.Person,
+                                    contentDescription = "Dotación de buzos",
+                                    tint               = AquaOrange,
+                                    modifier           = Modifier.size(24.dp)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text       = "Dotación de Buzo(s) Evaluado(s)",
+                                        style      = MaterialTheme.typography.labelSmall,
+                                        color      = AquaOrange,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text       = diverSignature.ifBlank { "Sin buzos asignados" },
+                                        style      = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text       = "Personal asignado registrado en la base de datos de la inmersión",
+                                        style      = MaterialTheme.typography.bodySmall,
+                                        color      = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+                        HorizontalDivider(color = AquaSurfaceVariant)
+                        Spacer(Modifier.height(12.dp))
+
+                        // Declaración jurada de responsabilidad del Supervisor
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            modifier          = Modifier.fillMaxWidth()
+                        ) {
+                            Checkbox(
+                                checked         = responsibilityAccepted,
+                                onCheckedChange = onResponsibilityChange,
+                                colors          = CheckboxDefaults.colors(
+                                    checkedColor   = AquaOrange,
+                                    uncheckedColor = if (responsibilityError != null) MaterialTheme.colorScheme.error else AquaSurfaceVariant
+                                )
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Como Supervisor a cargo acreditado por DIRECTEMAR, declaro bajo fe de juramento que he verificado personalmente cada ítem de seguridad, el equipamiento y las condiciones de acuerdo al Manual de Buceo Seguro, autorizando formalmente la faena.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (responsibilityError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        if (responsibilityError != null) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text     = "⚠️ $responsibilityError",
+                                style    = MaterialTheme.typography.labelSmall,
+                                color    = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(start = 44.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Espacio para que el FAB no tape el último elemento
             item { Spacer(Modifier.height(80.dp)) }
         }
     }
@@ -304,10 +499,6 @@ fun ChecklistContent(
 
 // ─── Encabezado del checklist ─────────────────────────────────────────────────
 
-/**
- * Tarjeta de encabezado que contextualiza el chequeo en curso.
- * Muestra la ubicación, tipo de faena y estado actual del plan.
- */
 @Composable
 fun ChecklistHeader(plan: ImmersionPlan, title: String) {
     Card(
@@ -343,40 +534,30 @@ fun ChecklistHeader(plan: ImmersionPlan, title: String) {
 
 // ─── Ítem individual del checklist ────────────────────────────────────────────
 
-/**
- * Tarjeta de evaluación para un único [TemplateItem].
- *
- * Contiene:
- * - El enunciado de la pregunta numerado.
- * - Tres [FilterChip] de selección exclusiva para el estado ([AnswerStatus]).
- * - Botones nativos para captura con cámara (`TakePicturePreview`) y selección de galería (`PickVisualMedia`).
- * - Indicador visual en verde (icono de check + URI real o miniatura de Bitmap capturado).
- *
- * @param index Número de orden del ítem en la lista (para mostrar "1.", "2.", etc.).
- * @param item La pregunta de seguridad a evaluar.
- * @param draft El borrador de la respuesta actual (o `null` si no se respondió).
- * @param onStatusSelect Callback al seleccionar un estado para este ítem.
- * @param onPickPhoto Callback al presionar el botón de selección de galería (Photo Picker nativo).
- * @param onTakePhoto Callback al presionar el botón de captura rápida con cámara (Bitmap nativo).
- */
 @Composable
 fun ChecklistItemCard(
-    index         : Int,
-    item          : TemplateItem,
-    draft         : DraftAnswer?,
-    onStatusSelect: (AnswerStatus) -> Unit,
-    onPickPhoto   : () -> Unit,
-    onTakePhoto   : () -> Unit
+    index              : Int,
+    item               : TemplateItem,
+    draft              : DraftAnswer?,
+    fieldColors        : androidx.compose.material3.TextFieldColors,
+    onStatusSelect     : (AnswerStatus) -> Unit,
+    onObservationChange: (String) -> Unit,
+    onPickPhoto        : () -> Unit,
+    onTakePhoto        : () -> Unit
 ) {
+    val isEvaluated = draft?.status != null
+    val hasError = draft?.observationError != null
+
     OutlinedCard(
         modifier = Modifier.fillMaxWidth(),
         border   = BorderStroke(
             width = 1.dp,
-            color = when (draft?.status) {
-                AnswerStatus.APROBADO   -> AquaSuccess
-                AnswerStatus.RECHAZADO  -> AquaDanger
-                AnswerStatus.OBSERVACION -> AquaWarning
-                null                    -> AquaSurfaceVariant
+            color = when {
+                hasError                         -> MaterialTheme.colorScheme.error
+                draft?.status == AnswerStatus.APROBADO    -> AquaSuccess
+                draft?.status == AnswerStatus.RECHAZADO   -> AquaDanger
+                draft?.status == AnswerStatus.OBSERVACION -> AquaWarning
+                else                             -> AquaSurfaceVariant
             }
         ),
         colors = CardDefaults.outlinedCardColors(containerColor = AquaSurface)
@@ -418,8 +599,8 @@ fun ChecklistItemCard(
                             )
                         },
                         colors   = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor  = color.copy(alpha = 0.2f),
-                            selectedLabelColor      = color,
+                            selectedContainerColor   = color.copy(alpha = 0.2f),
+                            selectedLabelColor       = color,
                             selectedLeadingIconColor = color
                         ),
                         border   = FilterChipDefaults.filterChipBorder(
@@ -432,8 +613,31 @@ fun ChecklistItemCard(
                 }
             }
 
-            // ── Sección de evidencia fotográfica (Recurso Nativo) ─────────────
-            val hasEvidence = draft?.photoBitmap != null || draft?.mockImageUri != null
+            // ── Campo de Observación / Justificación (Sprint 8: Regla 2) ─────────
+            val requiresJustification = draft?.status == AnswerStatus.RECHAZADO ||
+                    draft?.status == AnswerStatus.OBSERVACION ||
+                    item.requiresPhoto
+
+            if (requiresJustification || !draft?.observation.isNullOrBlank()) {
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value          = draft?.observation ?: "",
+                    onValueChange  = onObservationChange,
+                    label          = { Text("Observación o Justificación Técnica") },
+                    placeholder    = { Text("Describa el motivo o detalle de la condición observada...") },
+                    modifier       = Modifier.fillMaxWidth(),
+                    singleLine     = false,
+                    maxLines       = 3,
+                    isError        = draft?.observationError != null,
+                    supportingText = {
+                        draft?.observationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    },
+                    colors         = fieldColors
+                )
+            }
+
+            // ── Sección de evidencia fotográfica (Recursos Nativos) ───────────
+            val hasEvidence = draft?.photoBitmap != null || !draft?.mockImageUri.isNullOrBlank()
             if (item.requiresPhoto || hasEvidence) {
                 Spacer(Modifier.height(8.dp))
                 HorizontalDivider(color = AquaSurfaceVariant)
@@ -455,7 +659,6 @@ fun ChecklistItemCard(
                             Spacer(Modifier.width(8.dp))
 
                             if (draft?.photoBitmap != null) {
-                                // Miniatura renderizada nativamente en Compose con asImageBitmap()
                                 Image(
                                     bitmap             = draft.photoBitmap.asImageBitmap(),
                                     contentDescription = "Miniatura evidencia cámara",
@@ -481,7 +684,6 @@ fun ChecklistItemCard(
                                     )
                                 }
                             } else {
-                                // Evidencia seleccionada con Photo Picker (URI del sistema)
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text       = "Photo Picker (Galería)",
@@ -532,7 +734,6 @@ fun ChecklistItemCard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier              = Modifier.fillMaxWidth()
                         ) {
-                            // Botón 1: Cámara rápida nativa (TakePicturePreview)
                             Button(
                                 onClick        = onTakePhoto,
                                 colors         = ButtonDefaults.buttonColors(containerColor = AquaNavy),
@@ -543,7 +744,6 @@ fun ChecklistItemCard(
                                 Text("📷  Tomar Foto", style = MaterialTheme.typography.labelSmall)
                             }
 
-                            // Botón 2: Selector nativo de fotos (PickVisualMedia)
                             Button(
                                 onClick        = onPickPhoto,
                                 colors         = ButtonDefaults.buttonColors(containerColor = AquaSurfaceVariant),
@@ -580,18 +780,20 @@ fun ChecklistContentPreview() {
             TemplateItem(2, 1, "¿El sistema umbilical funciona?", true)
         )
         ChecklistContent(
-            plan           = mockPlan,
-            checklistType  = ChecklistType.PRE,
-            items          = mockItems,
-            answers        = mapOf(
+            plan                        = mockPlan,
+            checklistType               = ChecklistType.PRE,
+            items                       = mockItems,
+            answers                     = mapOf(
                 1 to DraftAnswer(1, AnswerStatus.APROBADO),
                 2 to DraftAnswer(2, null, "content://media/picker/0")
             ),
-            onUpdateAnswer = { _, _ -> },
-            onPickPhoto    = {},
-            onTakePhoto    = {},
-            onNavigateBack = {},
-            onConfirm      = {}
+            supervisorSignature         = "Juan Perez",
+            diverSignature              = "Pedro Soto",
+            onUpdateAnswer              = { _, _ -> },
+            onPickPhoto                 = {},
+            onTakePhoto                 = {},
+            onNavigateBack              = {},
+            onConfirm                   = {}
         )
     }
 }

@@ -79,7 +79,11 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
                 User(name = "Roberto Silva",   role = UserRole.BUZO_DE_EMERGENCIA),
                 User(name = "María González",  role = UserRole.SUPERVISOR),
                 User(name = "Pedro Herrera",   role = UserRole.JEFE_DE_CENTRO),
-                User(name = "Ana Castillo",    role = UserRole.PREVENCIONISTA)
+                User(name = "Ana Castillo",    role = UserRole.PREVENCIONISTA),
+                User(name = "Felipe Morales",  role = UserRole.BUZO),
+                User(name = "Andrés Paredes",  role = UserRole.BUZO),
+                User(name = "Rodrigo Tapia",   role = UserRole.BUZO_DE_EMERGENCIA),
+                User(name = "Gonzalo Muñoz",   role = UserRole.SUPERVISOR)
             )
         )
     }
@@ -169,7 +173,10 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
                     durationMinutes      = 90,
                     tableRecommendations = "Tabla US Navy Rev.7 — NDL 30min a 30m",
                     templateId           = idCosecha,
-                    status               = ImmersionStatus.PLANIFICADA
+                    status               = ImmersionStatus.PLANIFICADA,
+                    supervisorId         = 3,
+                    diverIds             = "1",
+                    standbyDiverId       = 2
                 ),
                 ImmersionPlan(
                     date                 = "2026-09-17",
@@ -181,7 +188,10 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
                     durationMinutes      = 60,
                     tableRecommendations = "Tabla NOAA — NDL 40min a 20m",
                     templateId           = idRedes,
-                    status               = ImmersionStatus.EN_CURSO
+                    status               = ImmersionStatus.EN_CURSO,
+                    supervisorId         = 3,
+                    diverIds             = "1,6",
+                    standbyDiverId       = 2
                 ),
                 ImmersionPlan(
                     date                 = "2026-09-16",
@@ -193,7 +203,10 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
                     durationMinutes      = 75,
                     tableRecommendations = "Tabla US Navy Rev.7 — NDL 25min a 33m",
                     templateId           = idCosecha,
-                    status               = ImmersionStatus.FINALIZADA
+                    status               = ImmersionStatus.FINALIZADA,
+                    supervisorId         = 3,
+                    diverIds             = "1",
+                    standbyDiverId       = 2
                 )
             )
         )

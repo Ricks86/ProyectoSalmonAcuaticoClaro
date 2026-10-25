@@ -101,20 +101,18 @@ object Routes {
     const val PROFILE     = "profile"
 
     /**
-     * Checklist digital. Recibe múltiples argumentos:
+     * Checklist digital. Recibe parámetros del plan:
      * - `planId`: Id del plan a chequear.
      * - `type`: Tipo de chequeo ("PRE" o "POST").
-     * - `supervisorId`: Id del Supervisor firmante.
-     * - `diverId`: Id del Buzo inspeccionado.
      */
-    const val CHECKLIST   = "checklist/{planId}/{type}/{supervisorId}/{diverId}"
+    const val CHECKLIST   = "checklist/{planId}/{type}"
 
     /**
      * Construye la ruta de Checklist con sus argumentos resueltos.
      * Se usa en los llamados a [androidx.navigation.NavController.navigate].
      */
-    fun checklistRoute(planId: Int, type: ChecklistType, supervisorId: Int, diverId: Int) =
-        "checklist/$planId/${type.name}/$supervisorId/$diverId"
+    fun checklistRoute(planId: Int, type: ChecklistType) =
+        "checklist/$planId/${type.name}"
 }
 
 /**
@@ -320,7 +318,7 @@ fun AppNavigation(repository: AquaCheckRepository) {
                         onNavigateToChecklist = { planId, type ->
                             scope.launch { drawerState.close() }
                             navController.navigate(
-                                Routes.checklistRoute(planId, type, user.id, user.id)
+                                Routes.checklistRoute(planId, type)
                             )
                         }
                     )
@@ -345,7 +343,7 @@ fun AppNavigation(repository: AquaCheckRepository) {
                         onNavigateToChecklist = { planId, type ->
                             scope.launch { drawerState.close() }
                             navController.navigate(
-                                Routes.checklistRoute(planId, type, user.id, user.id)
+                                Routes.checklistRoute(planId, type)
                             )
                         }
                     )
@@ -393,10 +391,8 @@ fun AppNavigation(repository: AquaCheckRepository) {
                 composable(
                     route     = Routes.CHECKLIST,
                     arguments = listOf(
-                        navArgument("planId")       { type = NavType.IntType },
-                        navArgument("type")         { type = NavType.StringType },
-                        navArgument("supervisorId") { type = NavType.IntType },
-                        navArgument("diverId")      { type = NavType.IntType }
+                        navArgument("planId") { type = NavType.IntType },
+                        navArgument("type")   { type = NavType.StringType }
                     )
                 ) { backStackEntry ->
                     val user = loggedInUser ?: return@composable
@@ -409,18 +405,15 @@ fun AppNavigation(repository: AquaCheckRepository) {
                         return@composable
                     }
 
-                    val planId       = backStackEntry.arguments?.getInt("planId")       ?: return@composable
-                    val typeStr      = backStackEntry.arguments?.getString("type")       ?: "PRE"
-                    val supervisorId = backStackEntry.arguments?.getInt("supervisorId") ?: return@composable
-                    val diverId      = backStackEntry.arguments?.getInt("diverId")       ?: return@composable
-                    val checkType    = ChecklistType.valueOf(typeStr)
+                    val planId    = backStackEntry.arguments?.getInt("planId") ?: return@composable
+                    val typeStr   = backStackEntry.arguments?.getString("type") ?: "PRE"
+                    val checkType = ChecklistType.valueOf(typeStr)
 
                     ChecklistScreen(
                         repository     = repository,
                         planId         = planId,
                         checklistType  = checkType,
-                        supervisorId   = supervisorId,
-                        diverId        = diverId,
+                        loggedInUser   = user,
                         onNavigateBack = { navController.popBackStack() },
                         onFinish       = {
                             navController.navigate(Routes.DASHBOARD) {

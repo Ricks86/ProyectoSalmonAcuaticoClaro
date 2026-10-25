@@ -55,7 +55,10 @@ data class ImmersionPlan(
     val durationMinutes: Int,
     val tableRecommendations: String,
     val templateId: Int?,
-    val status: ImmersionStatus
+    val status: ImmersionStatus,
+    val supervisorId: Int? = null,
+    val diverIds: String = "",
+    val standbyDiverId: Int? = null
 ) : java.io.Serializable
 
 /**

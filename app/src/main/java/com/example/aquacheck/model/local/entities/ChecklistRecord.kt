@@ -55,7 +55,10 @@ data class ChecklistRecord(
     val diverId: Int,
     val supervisorId: Int,
     val type: ChecklistType,
-    val timestamp: Long
+    val timestamp: Long,
+    val supervisorSignature: String = "",
+    val diverSignature: String = "",
+    val responsibilityAccepted: Boolean = true
 )
 
 /**

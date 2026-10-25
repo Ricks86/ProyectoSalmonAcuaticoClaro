@@ -74,7 +74,7 @@ class AquaCheckConverters {
         ChecklistRecord::class,
         ChecklistAnswer::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(AquaCheckConverters::class)
@@ -106,7 +106,9 @@ abstract class AquaCheckDatabase : RoomDatabase() {
                     context.applicationContext,
                     AquaCheckDatabase::class.java,
                     "aquacheck.db"
-                ).build().also { INSTANCE = it }
+                )
+                .fallbackToDestructiveMigration()
+                .build().also { INSTANCE = it }
             }
         }
     }

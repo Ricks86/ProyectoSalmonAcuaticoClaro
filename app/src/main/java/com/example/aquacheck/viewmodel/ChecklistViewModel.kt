@@ -11,6 +11,8 @@ import com.example.aquacheck.model.local.entities.ChecklistType
 import com.example.aquacheck.model.local.entities.ImmersionPlan
 import com.example.aquacheck.model.local.entities.ImmersionStatus
 import com.example.aquacheck.model.local.entities.TemplateItem
+import com.example.aquacheck.model.local.entities.User
+import com.example.aquacheck.model.local.entities.displayName
 import com.example.aquacheck.model.repository.AquaCheckRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,54 +20,78 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
- * ViewModel del Checklist Digital.
+ * ViewModel del Checklist Digital de Seguridad.
  *
- * Coordina el flujo de ejecución completo de un chequeo de seguridad Pre o Post inmersión:
- *
- * 1. Carga el [ImmersionPlan] y sus [TemplateItem]s a partir del `planId`.
- * 2. Inicializa el mapa de respuestas en memoria ([answers]) con un [DraftAnswer]
- *    por cada ítem de la plantilla.
- * 3. Recibe las actualizaciones del Supervisor ítem a ítem ([updateAnswer]).
- * 4. Al confirmar, persiste el [ChecklistRecord] y todos los [ChecklistAnswer]
- *    en Room, y actualiza el estado del plan.
+ * Cumple con el Principio de Desacoplamiento MVVM y los indicadores IE 2.1.2 e IE 2.2.1:
+ * - Toda la lógica de validación de respuestas, firmas y observaciones reside en este ViewModel.
+ * - Firma digital automática conectada a la cuenta activa autenticada ([loggedInUser]).
+ * - Resuelve dinámicamente la dotación de buzos asignada al plan desde la base de datos.
+ * - Valida las 4 reglas de negocio obligatorias antes de permitir el guardado y certificación:
+ *   1. Todos los ítems evaluados con un veredicto ([AnswerStatus]).
+ *   2. Ítems rechazados, con observación o con foto obligatoria deben tener justificación o evidencia.
+ *   3. Firmas digitales válidas de Supervisor y Buzo(s).
+ *   4. Declaración jurada de responsabilidad profesional aceptada por el Supervisor a cargo.
  *
  * @param repository Fuente de datos.
  * @param planId Id del [ImmersionPlan] cuyo checklist se ejecutará.
- * @param checklistType Indica si es un chequeo [ChecklistType.PRE] o [ChecklistType.POST].
- * @param supervisorId Id del [User] Supervisor que conduce el chequeo.
- * @param diverId Id del [User] Buzo que será inspeccionado.
+ * @param checklistType Tipo de chequeo ([ChecklistType.PRE] o [ChecklistType.POST]).
+ * @param loggedInUser Usuario autenticado actualmente en la sesión (Supervisor / Jefe de Centro).
+ * @param defaultDiverId Id de respaldo para compatibilidad de clave foránea.
  */
 class ChecklistViewModel(
-    private val repository   : AquaCheckRepository,
-    private val planId       : Int,
-    private val checklistType: ChecklistType,
-    private val supervisorId : Int,
-    private val diverId      : Int
+    private val repository    : AquaCheckRepository,
+    private val planId        : Int,
+    private val checklistType : ChecklistType,
+    val loggedInUser          : User,
+    private val defaultDiverId: Int = 1
 ) : ViewModel() {
 
     // ─── Estado de carga ──────────────────────────────────────────────────────
 
-    /** El plan de inmersión que se está chequeando. Null hasta que se carga desde la BD. */
     private val _plan = MutableStateFlow<ImmersionPlan?>(null)
     val plan: StateFlow<ImmersionPlan?> = _plan.asStateFlow()
 
-    /** Ítems de la plantilla asociada al plan. Lista vacía si el plan no tiene plantilla. */
     private val _items = MutableStateFlow<List<TemplateItem>>(emptyList())
     val items: StateFlow<List<TemplateItem>> = _items.asStateFlow()
 
-    // ─── Borrador de respuestas (en memoria) ──────────────────────────────────
+    // ─── Dotación de Buzo(s) Evaluado(s) ──────────────────────────────────────
 
-    /**
-     * Mapa mutable de respuestas en borrador, indexado por [TemplateItem.id].
-     *
-     * Usar un [MutableStateFlow] de un Map permite que la UI recomponga solo cuando
-     * el mapa entero cambia. Cada entrada es un [DraftAnswer] que el Supervisor
-     * va completando ítem por ítem antes de confirmar.
-     */
+    private val _assignedDivers = MutableStateFlow<List<User>>(emptyList())
+    val assignedDivers: StateFlow<List<User>> = _assignedDivers.asStateFlow()
+
+    // ─── Borrador de respuestas en memoria ────────────────────────────────────
+
     private val _answers = MutableStateFlow<Map<Int, DraftAnswer>>(emptyMap())
     val answers: StateFlow<Map<Int, DraftAnswer>> = _answers.asStateFlow()
 
-    /** Señal de éxito tras confirmar el checklist. La UI navega al Dashboard al recibirla. */
+    // ─── Firmas de Conformidad y Autorización Automática ──────────────────────
+
+    private val _supervisorSignature = MutableStateFlow("")
+    val supervisorSignature: StateFlow<String> = _supervisorSignature.asStateFlow()
+
+    private val _diverSignature = MutableStateFlow("")
+    val diverSignature: StateFlow<String> = _diverSignature.asStateFlow()
+
+    private val _supervisorSignatureError = MutableStateFlow<String?>(null)
+    val supervisorSignatureError: StateFlow<String?> = _supervisorSignatureError.asStateFlow()
+
+    private val _diverSignatureError = MutableStateFlow<String?>(null)
+    val diverSignatureError: StateFlow<String?> = _diverSignatureError.asStateFlow()
+
+    // ─── Declaración Jurada de Responsabilidad del Supervisor (DIRECTEMAR) ────
+
+    private val _responsibilityAccepted = MutableStateFlow(false)
+    val responsibilityAccepted: StateFlow<Boolean> = _responsibilityAccepted.asStateFlow()
+
+    private val _responsibilityError = MutableStateFlow<String?>(null)
+    val responsibilityError: StateFlow<String?> = _responsibilityError.asStateFlow()
+
+    // ─── Mensaje de Error de Validación Global ────────────────────────────────
+
+    private val _validationErrorMessage = MutableStateFlow<String?>(null)
+    val validationErrorMessage: StateFlow<String?> = _validationErrorMessage.asStateFlow()
+
+    /** Señal de éxito tras confirmar el checklist. */
     private val _checklistConfirmed = MutableStateFlow(false)
     val checklistConfirmed: StateFlow<Boolean> = _checklistConfirmed.asStateFlow()
 
@@ -75,29 +101,43 @@ class ChecklistViewModel(
 
     // ─── Carga inicial ────────────────────────────────────────────────────────
 
-    /**
-     * Carga el plan y sus ítems desde Room. Si el plan tiene plantilla ([ImmersionPlan.templateId]),
-     * obtiene sus [TemplateItem]s y construye el mapa inicial de borradores con estado vacío (`null`).
-     *
-     * Se ejecuta en `init {}` para que los datos estén listos en cuanto la UI se compone.
-     */
     private fun loadPlanAndItems() {
         viewModelScope.launch {
             val loadedPlan = repository.immersionPlanDao.getById(planId) ?: return@launch
             _plan.value = loadedPlan
 
-            // Respaldo de seguridad pedagógico: si el plan se creó sin plantilla explícita,
-            // asignamos por defecto la plantilla 1 (Cosecha/Estándar) para garantizar preguntas activas.
+            // 1. Vincular firma digital automática del usuario autenticado (Supervisor / Jefe de Centro)
+            _supervisorSignature.value = "${loggedInUser.name} (${loggedInUser.role.displayName()})"
+
+            // 2. Resolver buzos asignados a la faena según diverIds del plan
+            val diverIdList = if (loadedPlan.diverIds.isNotBlank()) {
+                loadedPlan.diverIds.split(",").mapNotNull { it.trim().toIntOrNull() }
+            } else {
+                emptyList()
+            }
+
+            val divers = if (diverIdList.isNotEmpty()) {
+                diverIdList.mapNotNull { repository.userDao.getById(it) }
+            } else {
+                val fallback = repository.userDao.getById(defaultDiverId)
+                if (fallback != null) listOf(fallback) else emptyList()
+            }
+
+            _assignedDivers.value = divers
+            _diverSignature.value = if (divers.isNotEmpty()) {
+                divers.joinToString(", ") { "${it.name} (${it.role.displayName()})" }
+            } else {
+                "Dotación de Buceo Asignada"
+            }
+
+            // 3. Cargar plantilla y preguntas
             val templateId = loadedPlan.templateId ?: 1
             if (loadedPlan.templateId == null) {
                 repository.immersionPlanDao.update(loadedPlan.copy(templateId = 1))
             }
 
-            // Suscribirse al Flow de ítems y actualizar el estado cuando cambie.
             repository.templateItemDao.getByTemplateId(templateId).collect { loadedItems ->
                 _items.value = loadedItems
-                // Inicializar borradores solo si el mapa está vacío (evita resetear respuestas
-                // ya ingresadas si la lista de ítems se actualiza).
                 if (_answers.value.isEmpty()) {
                     _answers.value = loadedItems.associate { item ->
                         item.id to DraftAnswer(itemId = item.id)
@@ -110,143 +150,239 @@ class ChecklistViewModel(
     // ─── Acciones del Supervisor ──────────────────────────────────────────────
 
     /**
-     * Actualiza la respuesta de un ítem específico en el borrador en memoria.
-     *
-     * Esta función NO escribe en la base de datos. El guardado ocurre al llamar a
-     * [confirmChecklist]. Este diseño evita escrituras excesivas en Room mientras el
-     * Supervisor navega por los ítems.
-     *
-     * @param itemId El [TemplateItem.id] cuya respuesta se actualiza.
-     * @param status El nuevo veredicto del Supervisor para este ítem.
+     * Actualiza el veredicto de un ítem en el borrador y limpia reactivamente el error.
      */
     fun updateAnswer(itemId: Int, status: AnswerStatus) {
         _answers.value = _answers.value.toMutableMap().apply {
-            this[itemId] = (this[itemId] ?: DraftAnswer(itemId)).copy(status = status)
+            val current = this[itemId] ?: DraftAnswer(itemId)
+            this[itemId] = current.copy(
+                status           = status,
+                observationError = null
+            )
         }
     }
 
     /**
-     * Asocia un URI real obtenido mediante el Photo Picker nativo (PickVisualMedia)
-     * a la respuesta en borrador del ítem evaluado.
-     *
-     * Recurso Nativo: El URI representa una referencia segura de lectura (content://)
-     * concedida por el sistema operativo sin requerir permisos de almacenamiento en el manifiesto.
-     *
-     * @param itemId Identificador del [TemplateItem] que requiere la evidencia.
-     * @param uri Cadena con el URI devuelto por el selector visual del sistema.
+     * Registra la observación o justificación técnica para un ítem y limpia el error visual.
+     */
+    fun setObservation(itemId: Int, text: String) {
+        _answers.value = _answers.value.toMutableMap().apply {
+            val current = this[itemId] ?: DraftAnswer(itemId)
+            this[itemId] = current.copy(
+                observation      = text,
+                observationError = null
+            )
+        }
+    }
+
+    /**
+     * Asocia un URI obtenido del Photo Picker nativo (PickVisualMedia) a la respuesta.
      */
     fun setPhotoUri(itemId: Int, uri: String) {
         _answers.value = _answers.value.toMutableMap().apply {
             val current = this[itemId] ?: DraftAnswer(itemId)
             this[itemId] = current.copy(
-                mockImageUri = uri,
-                photoBitmap  = null // Limpiar bitmap previo si se reemplaza por galería
+                mockImageUri     = uri,
+                photoBitmap      = null,
+                observationError = null
             )
         }
     }
 
     /**
-     * Asocia una captura fotográfica directa (Bitmap) obtenida mediante el contrato
-     * TakePicturePreview nativo a la respuesta en borrador.
-     *
-     * Recurso Nativo: El Bitmap reside en memoria para renderizado instantáneo en la UI
-     * mediante Compose y se persiste un identificador en Room [ChecklistAnswer.mockImageUri].
-     *
-     * @param itemId Identificador del [TemplateItem].
-     * @param bitmap Imagen capturada en memoria por la cámara del dispositivo.
+     * Asocia un Bitmap en memoria capturado con la cámara rápida (TakePicturePreview).
      */
     fun setPhotoBitmap(itemId: Int, bitmap: Bitmap) {
         _answers.value = _answers.value.toMutableMap().apply {
             val current = this[itemId] ?: DraftAnswer(itemId)
             this[itemId] = current.copy(
-                mockImageUri = "camera_capture_${System.currentTimeMillis()}.jpg",
-                photoBitmap  = bitmap
+                mockImageUri     = "camera_capture_${System.currentTimeMillis()}.jpg",
+                photoBitmap      = bitmap,
+                observationError = null
             )
         }
     }
 
     /**
-     * Simula la adjunción de evidencia fotográfica para un ítem (retrocompatibilidad).
-     *
-     * @param itemId El [TemplateItem.id] al que se le adjunta la foto simulada.
+     * Actualiza la firma del Supervisor y limpia el error visual correspondiente.
      */
-    fun attachMockPhoto(itemId: Int) {
-        _answers.value = _answers.value.toMutableMap().apply {
-            val current = this[itemId] ?: DraftAnswer(itemId)
-            this[itemId] = current.copy(mockImageUri = "evidencia_item_$itemId.png")
+    fun setSupervisorSignature(signature: String) {
+        _supervisorSignature.value = signature
+        if (_supervisorSignatureError.value != null) {
+            _supervisorSignatureError.value = null
         }
     }
 
     /**
-     * Persiste el checklist completo en la base de datos y actualiza el estado del plan.
-     *
-     * Flujo de persistencia:
-     * 1. Inserta un [ChecklistRecord] (el "encabezado" del chequeo) y obtiene su id.
-     * 2. Transforma cada [DraftAnswer] en un [ChecklistAnswer] real usando el id del record.
-     * 3. Inserta todos los [ChecklistAnswer] de una vez (transacción implícita de Room).
-     * 4. Si el tipo es PRE, avanza el plan a [ImmersionStatus.EN_CURSO].
-     *    Si el tipo es POST, lo marca como [ImmersionStatus.FINALIZADA].
-     * 5. Emite la señal [checklistConfirmed] para que la UI navegue de vuelta.
+     * Actualiza la firma del Buzo y limpia el error visual correspondiente.
      */
-    fun confirmChecklist() {
+    fun setDiverSignature(signature: String) {
+        _diverSignature.value = signature
+        if (_diverSignatureError.value != null) {
+            _diverSignatureError.value = null
+        }
+    }
+
+    /**
+     * Alterna la aceptación de la declaración jurada de responsabilidad profesional de DIRECTEMAR.
+     * Limpia reactivamente el error visual al marcar la casilla.
+     */
+    fun setResponsibilityAccepted(accepted: Boolean) {
+        _responsibilityAccepted.value = accepted
+        if (accepted) {
+            _responsibilityError.value = null
+        }
+    }
+
+    /**
+     * Cierra el diálogo de alerta de validación emergente.
+     */
+    fun clearValidationErrorMessage() {
+        _validationErrorMessage.value = null
+    }
+
+    // ─── Validación de Reglas de Negocio (Sprint 8: IE 2.1.2) ──────────────────
+
+    /**
+     * Evalúa las 4 reglas de negocio obligatorias para la certificación del checklist:
+     *
+     * Regla 1: Todos los ítems de la plantilla deben tener un veredicto seleccionado.
+     * Regla 2: Ítems rechazados, con observación o con foto obligatoria deben tener
+     *          evidencia fotográfica adjunta o una observación escrita justificativa.
+     * Regla 3: Las firmas digitales de Supervisor y Buzo(s) deben estar presentes.
+     * Regla 4: El Supervisor a cargo debe marcar obligatoriamente la Declaración Jurada de Responsabilidad.
+     *
+     * @return `true` si el checklist es 100% válido; `false` si se infringe alguna regla.
+     */
+    fun validateChecklist(): Boolean {
+        // Regla 1: Verificar que no existan preguntas sin responder
+        val unselectedItems = _items.value.filter { item ->
+            val draft = _answers.value[item.id]
+            draft?.status == null
+        }
+        if (unselectedItems.isNotEmpty()) {
+            _validationErrorMessage.value = "Debe evaluar todos los ítems de la lista antes de certificar (faltan ${unselectedItems.size} preguntas)."
+            return false
+        }
+
+        // Regla 2: Validar justificación técnica o foto en ítems con rechazo, observación o foto obligatoria
+        var missingEvidenceOrObservation = false
+        val updatedMap = _answers.value.toMutableMap()
+
+        _items.value.forEach { item ->
+            val draft = updatedMap[item.id] ?: DraftAnswer(item.id)
+            val requiresJustification = draft.status == AnswerStatus.RECHAZADO ||
+                    draft.status == AnswerStatus.OBSERVACION ||
+                    item.requiresPhoto
+            val hasEvidence = draft.photoBitmap != null || !draft.mockImageUri.isNullOrBlank()
+            val hasObservation = draft.observation.trim().isNotBlank()
+
+            if (requiresJustification && !hasEvidence && !hasObservation) {
+                missingEvidenceOrObservation = true
+                updatedMap[item.id] = draft.copy(
+                    observationError = "Obligatorio adjuntar foto o escribir observación justificativa"
+                )
+            }
+        }
+        _answers.value = updatedMap
+
+        if (missingEvidenceOrObservation) {
+            _validationErrorMessage.value = "Los ítems rechazados, con observación o que requieren foto deben incluir una observación escrita o evidencia fotográfica."
+            return false
+        }
+
+        // Regla 3: Firmas obligatorias de Supervisor y Buzo
+        if (_supervisorSignature.value.trim().isBlank()) {
+            _supervisorSignatureError.value = "Firma digital del Supervisor no disponible"
+            _validationErrorMessage.value = "Falta la firma digital del Supervisor para certificar la faena ante DIRECTEMAR."
+            return false
+        }
+        if (_diverSignature.value.trim().isBlank()) {
+            _diverSignatureError.value = "Dotación de buzos no asignada al plan"
+            _validationErrorMessage.value = "Debe contar con al menos un buzo asignado para certificar la faena ante DIRECTEMAR."
+            return false
+        }
+
+        // Regla 4: Declaración jurada de responsabilidad del Supervisor obligatoria
+        if (!_responsibilityAccepted.value) {
+            _responsibilityError.value = "Debe marcar la declaración de responsabilidad para autorizar formalmente la faena."
+            _validationErrorMessage.value = "Como Supervisor a cargo, debe aceptar la declaración jurada de responsabilidad para certificar y autorizar la inmersión."
+            return false
+        }
+
+        return true
+    }
+
+    // ─── Persistencia y Cierre de Faena ───────────────────────────────────────
+
+    /**
+     * Persiste el checklist completo en Room SQLite tras verificar todas las reglas de negocio.
+     */
+    fun confirmChecklist(): Boolean {
+        if (!validateChecklist()) {
+            return false
+        }
+
         viewModelScope.launch {
-            // 1. Crear el encabezado del registro
+            val primaryDiverId = _assignedDivers.value.firstOrNull()?.id ?: defaultDiverId
+
+            // 1. Crear el encabezado firmado del registro con auditoría digital completa
             val recordId = repository.checklistRecordDao.insert(
                 ChecklistRecord(
-                    immersionPlanId = planId,
-                    diverId         = diverId,
-                    supervisorId    = supervisorId,
-                    type            = checklistType,
-                    timestamp       = System.currentTimeMillis()
+                    immersionPlanId        = planId,
+                    diverId                = primaryDiverId,
+                    supervisorId           = loggedInUser.id,
+                    type                   = checklistType,
+                    timestamp              = System.currentTimeMillis(),
+                    supervisorSignature    = _supervisorSignature.value,
+                    diverSignature         = _diverSignature.value,
+                    responsibilityAccepted = _responsibilityAccepted.value
                 )
             )
 
-            // 2. y 3. Transformar borradores a entidades Room e insertar
+            // 2. Transformar respuestas a entidades definitivas
             val finalAnswers = _answers.value.values.map { draft ->
                 ChecklistAnswer(
                     recordId        = recordId.toInt(),
                     templateItemId  = draft.itemId,
                     status          = draft.status ?: AnswerStatus.OBSERVACION,
-                    mockImageUri    = draft.mockImageUri
+                    mockImageUri    = draft.mockImageUri ?: draft.observation.ifBlank { null }
                 )
             }
             repository.checklistAnswerDao.insertAll(finalAnswers)
 
-            // 4. Actualizar estado del plan según el tipo de chequeo
+            // 3. Actualizar estado del plan según ciclo de vida DIRECTEMAR
             val nextStatus = when (checklistType) {
                 ChecklistType.PRE  -> ImmersionStatus.EN_CURSO
                 ChecklistType.POST -> ImmersionStatus.FINALIZADA
             }
             repository.immersionPlanDao.updateStatus(planId, nextStatus)
 
-            // 5. Notificar a la UI
+            // 4. Notificar a la UI
             _checklistConfirmed.value = true
         }
+        return true
     }
 
-    /** Reinicia la señal [checklistConfirmed] para detectar futuros eventos de confirmación. */
+    /** Reinicia la señal [checklistConfirmed]. */
     fun onConfirmHandled() {
         _checklistConfirmed.value = false
     }
 
     // ─── Factory ─────────────────────────────────────────────────────────────
 
-    /**
-     * Fábrica que inyecta todos los parámetros del constructor, incluyendo el `planId`
-     * y los ids de los participantes, que provienen de los argumentos de navegación.
-     */
     class Factory(
-        private val repository   : AquaCheckRepository,
-        private val planId       : Int,
-        private val checklistType: ChecklistType,
-        private val supervisorId : Int,
-        private val diverId      : Int
+        private val repository    : AquaCheckRepository,
+        private val planId        : Int,
+        private val checklistType : ChecklistType,
+        private val loggedInUser  : User,
+        private val defaultDiverId: Int = 1
     ) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(ChecklistViewModel::class.java)) {
                 @Suppress("UNCHECKED_CAST")
                 return ChecklistViewModel(
-                    repository, planId, checklistType, supervisorId, diverId
+                    repository, planId, checklistType, loggedInUser, defaultDiverId
                 ) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
@@ -254,23 +390,23 @@ class ChecklistViewModel(
     }
 }
 
-// ─── Modelo de borrador ───────────────────────────────────────────────────────
+// ─── Modelo de borrador en memoria ────────────────────────────────────────────
 
 /**
- * Representación en memoria de la respuesta a un ítem de checklist mientras el
- * Supervisor la completa. No es una entidad Room; vive solo en el ViewModel.
+ * Representación en memoria de la respuesta a un ítem mientras se evalúa en terreno.
  *
- * Se convierte en un [ChecklistAnswer] definitivo únicamente cuando el Supervisor
- * presiona "Firmar y Confirmar Checklist".
- *
- * @property itemId El [TemplateItem.id] al que pertenece esta respuesta.
- * @property status Veredicto actual. `null` indica que aún no se ha evaluado.
- * @property mockImageUri URI o ruta del archivo de evidencia fotográfica (otorgado por PhotoPicker o Cámara).
- * @property photoBitmap Miniatura en memoria capturada por cámara rápida (`TakePicturePreview`), si aplica.
+ * @property itemId Identificador de la pregunta [TemplateItem].
+ * @property status Veredicto actual del Supervisor ([AnswerStatus]).
+ * @property mockImageUri URI o ruta del archivo de evidencia.
+ * @property photoBitmap Miniatura en memoria capturada por cámara rápida.
+ * @property observation Justificación técnica escrita por el evaluador.
+ * @property observationError Mensaje de error visual si falta foto u observación.
  */
 data class DraftAnswer(
-    val itemId       : Int,
-    val status       : AnswerStatus? = null,
-    val mockImageUri : String?       = null,
-    val photoBitmap  : Bitmap?       = null
+    val itemId          : Int,
+    val status          : AnswerStatus? = null,
+    val mockImageUri    : String?       = null,
+    val photoBitmap     : Bitmap?       = null,
+    val observation     : String        = "",
+    val observationError: String?       = null
 )

@@ -20,6 +20,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.Text
@@ -28,8 +30,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,12 +45,14 @@ import com.example.aquacheck.model.local.entities.ImmersionLevel
 import com.example.aquacheck.model.local.entities.ImmersionPlan
 import com.example.aquacheck.model.local.entities.ImmersionStatus
 import com.example.aquacheck.model.local.entities.Template
+import com.example.aquacheck.model.local.entities.User
 import com.example.aquacheck.model.repository.AquaCheckRepository
 import com.example.aquacheck.ui.theme.AquaCheckTheme
 import com.example.aquacheck.ui.theme.AquaNavy
 import com.example.aquacheck.ui.theme.AquaOrange
 import com.example.aquacheck.viewmodel.PlanFormState
 import com.example.aquacheck.viewmodel.PlannerViewModel
+import kotlinx.coroutines.launch
 
 // ─── Pantalla Planificador (Stateful) ─────────────────────────────────────────
 
@@ -56,13 +60,14 @@ import com.example.aquacheck.viewmodel.PlannerViewModel
  * Pantalla del Planificador de Inmersiones.
  *
  * Crea el [PlannerViewModel] y conecta los callbacks de la UI con las acciones del ViewModel.
- * Observa la señal [PlannerViewModel.planSaved] para volver automáticamente a la pestaña
- * de listado tras un guardado exitoso.
+ * Cumple con el Principio de Desacoplamiento MVVM y retroalimentación visual (Sprint 8):
+ * - Gestiona la navegación entre pestañas y la retroalimentación reactiva mediante [SnackbarHost].
+ * - Observa [PlannerViewModel.planSaved] para notificar al usuario tras un guardado exitoso.
+ * - Conecta la dotación de buceo asignada desde la base de datos a través de [allUsers].
  *
  * @param repository Repositorio de datos para el ViewModel.
  * @param onNavigateBack Callback para volver al Dashboard al presionar Atrás.
  * @param onNavigateToChecklist Callback para navegar al checklist de un plan específico.
- *        Recibe el `planId` y el `checklistType` como parámetros.
  */
 @Composable
 fun PlannerScreen(
@@ -72,17 +77,22 @@ fun PlannerScreen(
     paddingValues        : PaddingValues = PaddingValues()
 ) {
     val viewModel: PlannerViewModel = viewModel(factory = PlannerViewModel.Factory(repository))
-    val allPlans     by viewModel.allPlans.collectAsState()
-    val templates    by viewModel.templates.collectAsState()
-    val planSaved    by viewModel.planSaved.collectAsState()
-    val selectedDate by viewModel.selectedDate.collectAsState()
-    val selectedTime by viewModel.selectedTime.collectAsState()
+    val allPlans   by viewModel.allPlans.collectAsState()
+    val templates  by viewModel.templates.collectAsState()
+    val allUsers   by viewModel.allUsers.collectAsState()
+    val planSaved  by viewModel.planSaved.collectAsState()
+    val formState  by viewModel.formState.collectAsState()
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
 
-    // Cuando el plan se guarda exitosamente, volver al listado y reiniciar la señal.
+    // Cuando el plan se guarda exitosamente tras superar todas las validaciones
     LaunchedEffect(planSaved) {
         if (planSaved) {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar("✓ Plan de inmersión validado y registrado exitosamente")
+            }
             selectedTab = 0
             viewModel.onPlanSaveHandled()
         }
@@ -91,15 +101,22 @@ fun PlannerScreen(
     PlannerContent(
         plans                 = allPlans,
         templates             = templates,
+        users                 = allUsers,
         selectedTab           = selectedTab,
-        selectedDate          = selectedDate,
-        selectedTime          = selectedTime,
+        formState             = formState,
+        snackbarHostState     = snackbarHostState,
         paddingValues         = paddingValues,
         onTabChange           = { selectedTab = it },
-        onDateChange          = { viewModel.setSelectedDate(it) },
-        onTimeChange          = { viewModel.setSelectedTime(it) },
-        onSavePlan            = { formState ->
-            viewModel.saveNewPlan(formState)
+        onFormChange          = { viewModel.updateFormState(it) },
+        onAddDiver            = viewModel::addDiver,
+        onRemoveDiver         = viewModel::removeDiver,
+        onSavePlan            = {
+            val valid = viewModel.saveNewPlan(formState)
+            if (!valid) {
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar("⚠️ Complete o corrija los campos marcados en rojo antes de guardar")
+                }
+            }
         },
         onNavigateToChecklist = onNavigateToChecklist
     )
@@ -112,41 +129,27 @@ fun PlannerScreen(
  *
  * Contiene dos pestañas:
  * - **Inmersiones Programadas**: listado de todos los [ImmersionPlan] existentes.
- * - **Nueva Inmersión**: formulario para crear un plan desde cero.
+ * - **Nueva Inmersión**: formulario reactivo con validación visual inmediata y dotación de personal.
  */
 @Composable
 fun PlannerContent(
     plans                : List<ImmersionPlan>,
     templates            : List<Template>,
+    users                : List<User> = emptyList(),
     selectedTab          : Int,
-    selectedDate         : String = "",
-    selectedTime         : String = "",
+    formState            : PlanFormState,
+    snackbarHostState    : SnackbarHostState = remember { SnackbarHostState() },
     paddingValues        : PaddingValues = PaddingValues(),
     onTabChange          : (Int) -> Unit,
-    onDateChange         : (String) -> Unit = {},
-    onTimeChange         : (String) -> Unit = {},
+    onFormChange         : (PlanFormState) -> Unit,
+    onAddDiver           : (User) -> Unit = {},
+    onRemoveDiver        : (Int) -> Unit = {},
     onSavePlan           : (PlanFormState) -> Unit,
     onNavigateToChecklist: (planId: Int, type: ChecklistType) -> Unit
 ) {
-    // Estado del formulario de nueva inmersión encapsulado en PlanFormState (Patrón UI State)
-    var formState by remember {
-        mutableStateOf(PlanFormState(selectedDate = selectedDate, selectedTime = selectedTime))
-    }
-
-    // Sincronizar fecha y hora cuando cambian externamente desde el ViewModel
-    LaunchedEffect(selectedDate, selectedTime) {
-        formState = formState.copy(selectedDate = selectedDate, selectedTime = selectedTime)
-    }
-
-    // Preseleccionar automáticamente la primera plantilla disponible al cargar
-    LaunchedEffect(templates) {
-        if (formState.selectedTpl == null && templates.isNotEmpty()) {
-            formState = formState.copy(selectedTpl = templates.first())
-        }
-    }
-
     Scaffold(
-        modifier = Modifier.padding(paddingValues),
+        modifier     = Modifier.padding(paddingValues),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             // El FAB solo es relevante en la pestaña del formulario (tab 1).
             if (selectedTab == 1) {
@@ -191,17 +194,16 @@ fun PlannerContent(
             AnimatedContent(targetState = selectedTab, label = "planner_tab") { tab ->
                 when (tab) {
                     0 -> PlanListTab(
-                        plans                = plans,
+                        plans                 = plans,
                         onNavigateToChecklist = onNavigateToChecklist
                     )
                     1 -> NewPlanFormTab(
-                        formState    = formState,
-                        templates    = templates,
-                        onFormChange = { updated ->
-                            formState = updated
-                            if (updated.selectedDate != selectedDate) onDateChange(updated.selectedDate)
-                            if (updated.selectedTime != selectedTime) onTimeChange(updated.selectedTime)
-                        }
+                        formState     = formState,
+                        templates     = templates,
+                        users         = users,
+                        onFormChange  = onFormChange,
+                        onAddDiver    = onAddDiver,
+                        onRemoveDiver = onRemoveDiver
                     )
                 }
             }
@@ -226,7 +228,7 @@ fun PlanListTab(
                 Text("Sin planes registrados", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Usa la pestaña 'Nueva  Inmersión' para crear el primero.",
+                    "Usa la pestaña 'Nueva Inmersión' para crear el primero.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -260,9 +262,9 @@ fun PlannerContentPreview() {
             ),
             templates             = emptyList(),
             selectedTab           = 0,
-            selectedDate          = "20/10/2026",
-            selectedTime          = "08:30",
+            formState             = PlanFormState(selectedDate = "20/10/2026", selectedTime = "08:30"),
             onTabChange           = {},
+            onFormChange          = {},
             onSavePlan            = {},
             onNavigateToChecklist = { _, _ -> }
         )

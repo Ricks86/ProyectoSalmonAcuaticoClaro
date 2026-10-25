@@ -17,8 +17,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -32,6 +34,9 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
@@ -58,6 +63,8 @@ import com.example.aquacheck.model.local.entities.ImmersionLevel
 import com.example.aquacheck.model.local.entities.ImmersionPlan
 import com.example.aquacheck.model.local.entities.ImmersionStatus
 import com.example.aquacheck.model.local.entities.Template
+import com.example.aquacheck.model.local.entities.User
+import com.example.aquacheck.model.local.entities.UserRole
 import com.example.aquacheck.model.local.entities.displayName
 import com.example.aquacheck.ui.theme.AquaDanger
 import com.example.aquacheck.ui.theme.AquaNavy
@@ -83,15 +90,6 @@ import java.util.TimeZone
 
 /**
  * Tarjeta que representa un [ImmersionPlan] en el listado de inmersiones programadas.
- *
- * Muestra la ubicación, tipo de faena, nivel y estado del plan.
- * El estado se renderiza con un color semántico:
- * - PLANIFICADA → [AquaWarning] (amarillo)
- * - EN_CURSO    → [AquaDanger]  (rojo, indica faena activa)
- * - FINALIZADA  → [AquaSuccess] (verde)
- *
- * @param plan Instancia del plan de inmersión a representar.
- * @param onChecklistClick Acción para iniciar o ejecutar el checklist correspondiente.
  */
 @Composable
 fun PlanCard(
@@ -176,24 +174,19 @@ fun PlanCard(
 // ─── Pestaña: Formulario de Nueva Inmersión ───────────────────────────────────
 
 /**
- * Formulario para crear un nuevo [ImmersionPlan].
- *
- * Sigue el patrón Stateless mediante [PlanFormState]: todo el estado del formulario está encapsulado
- * en un único objeto inmutable, reduciendo el acoplamiento y evitando la explosión de parámetros
- * (Prop Drilling). Cada modificación emite un nuevo estado inmutable a través de [onFormChange].
- *
- * @param formState Estado inmutable con todos los valores actuales del formulario.
- * @param templates Lista de plantillas de checklist disponibles.
- * @param onFormChange Callback invocado cada vez que un campo cambia su valor.
+ * Formulario para crear un nuevo [ImmersionPlan] con validación visual reactiva
+ * y asignación completa de la dotación de buceo (Supervisor, Buzos, Buzo de Emergencia).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewPlanFormTab(
-    formState   : PlanFormState,
-    templates   : List<Template>,
-    onFormChange: (PlanFormState) -> Unit
+    formState    : PlanFormState,
+    templates    : List<Template>,
+    users        : List<User> = emptyList(),
+    onFormChange : (PlanFormState) -> Unit,
+    onAddDiver   : (User) -> Unit = {},
+    onRemoveDiver: (Int) -> Unit = {}
 ) {
-    // ── Control de Diálogos Nativos de Material 3 ──────────────────────────────
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
 
@@ -202,12 +195,12 @@ fun NewPlanFormTab(
     )
 
     val timePickerState = rememberTimePickerState(
-        initialHour = 8,
+        initialHour   = 8,
         initialMinute = 30,
-        is24Hour = true
+        is24Hour      = true
     )
 
-    // ── Diálogo Nativo: DatePickerDialog de Material 3 ────────────────────────
+    // ── Diálogo Nativo: DatePickerDialog ─────────────────────────────────────
     if (showDatePicker) {
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
@@ -215,13 +208,11 @@ fun NewPlanFormTab(
                 TextButton(onClick = {
                     showDatePicker = false
                     datePickerState.selectedDateMillis?.let { millis ->
-                        // Formatear epoch millis usando SimpleDateFormat con zona horaria UTC
-                        // Compatible con Android API 24+ sin necesidad de librerías de desugaring
                         val formatter = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).apply {
                             timeZone = TimeZone.getTimeZone("UTC")
                         }
                         val formattedDate = formatter.format(Date(millis))
-                        onFormChange(formState.copy(selectedDate = formattedDate))
+                        onFormChange(formState.copy(selectedDate = formattedDate, dateTimeError = null))
                     }
                 }) {
                     Text("Confirmar", color = AquaOrange, fontWeight = FontWeight.Bold)
@@ -232,26 +223,24 @@ fun NewPlanFormTab(
                     Text("Cancelar", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
-            colors = DatePickerDefaults.colors(
-                containerColor = AquaNavy
-            )
+            colors = DatePickerDefaults.colors(containerColor = AquaNavy)
         ) {
             DatePicker(
-                state = datePickerState,
+                state  = datePickerState,
                 colors = DatePickerDefaults.colors(
-                    containerColor = AquaNavy,
-                    titleContentColor = AquaOrange,
-                    headlineContentColor = Color.White,
+                    containerColor            = AquaNavy,
+                    titleContentColor         = AquaOrange,
+                    headlineContentColor      = Color.White,
                     selectedDayContainerColor = AquaOrange,
-                    selectedDayContentColor = Color.White,
-                    todayDateBorderColor = AquaOrange,
-                    todayContentColor = AquaOrange
+                    selectedDayContentColor   = Color.White,
+                    todayDateBorderColor      = AquaOrange,
+                    todayContentColor         = AquaOrange
                 )
             )
         }
     }
 
-    // ── Diálogo Nativo: TimePicker de Material 3 ──────────────────────────────
+    // ── Diálogo Nativo: TimePicker ───────────────────────────────────────────
     if (showTimePicker) {
         AlertDialog(
             onDismissRequest = { showTimePicker = false },
@@ -260,7 +249,7 @@ fun NewPlanFormTab(
                     showTimePicker = false
                     val formattedHour = timePickerState.hour.toString().padStart(2, '0')
                     val formattedMinute = timePickerState.minute.toString().padStart(2, '0')
-                    onFormChange(formState.copy(selectedTime = "$formattedHour:$formattedMinute"))
+                    onFormChange(formState.copy(selectedTime = "$formattedHour:$formattedMinute", dateTimeError = null))
                 }) {
                     Text("Confirmar", color = AquaOrange, fontWeight = FontWeight.Bold)
                 }
@@ -272,23 +261,20 @@ fun NewPlanFormTab(
             },
             title = {
                 Text(
-                    text = "Hora de Inicio de la Faena",
-                    style = MaterialTheme.typography.titleMedium,
+                    text       = "Hora de Inicio de la Faena",
+                    style      = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = AquaOrange
+                    color      = AquaOrange
                 )
             },
             text = {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     TimePicker(
-                        state = timePickerState,
+                        state  = timePickerState,
                         colors = TimePickerDefaults.colors(
-                            clockDialColor = AquaSurface,
-                            selectorColor = AquaOrange,
-                            timeSelectorSelectedContainerColor = AquaOrange,
+                            clockDialColor                       = AquaSurface,
+                            selectorColor                        = AquaOrange,
+                            timeSelectorSelectedContainerColor   = AquaOrange,
                             timeSelectorUnselectedContainerColor = AquaSurfaceVariant
                         )
                     )
@@ -311,7 +297,7 @@ fun NewPlanFormTab(
     ) {
         item {
             Text(
-                text       = "Detalles del plan",
+                text       = "Detalles de la Planificación",
                 style      = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
@@ -322,7 +308,8 @@ fun NewPlanFormTab(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors   = CardDefaults.cardColors(containerColor = AquaNavy),
-                shape    = RoundedCornerShape(12.dp)
+                shape    = RoundedCornerShape(12.dp),
+                border   = if (formState.dateTimeError != null) BorderStroke(1.dp, MaterialTheme.colorScheme.error) else null
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
@@ -342,18 +329,17 @@ fun NewPlanFormTab(
                         modifier              = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // Tarjeta interactiva para Fecha (abre DatePickerDialog M3)
                         OutlinedCard(
                             onClick  = { showDatePicker = true },
                             modifier = Modifier.weight(1f),
-                            border   = BorderStroke(1.dp, AquaOrange),
+                            border   = BorderStroke(1.dp, if (formState.dateTimeError != null) MaterialTheme.colorScheme.error else AquaOrange),
                             colors   = CardDefaults.outlinedCardColors(containerColor = AquaSurface)
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Text(
                                     text       = "📅 Fecha",
                                     style      = MaterialTheme.typography.labelSmall,
-                                    color      = AquaOrange,
+                                    color      = if (formState.dateTimeError != null) MaterialTheme.colorScheme.error else AquaOrange,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Spacer(Modifier.height(4.dp))
@@ -365,18 +351,17 @@ fun NewPlanFormTab(
                             }
                         }
 
-                        // Tarjeta interactiva para Hora (abre TimePicker M3)
                         OutlinedCard(
                             onClick  = { showTimePicker = true },
                             modifier = Modifier.weight(1f),
-                            border   = BorderStroke(1.dp, AquaOrange),
+                            border   = BorderStroke(1.dp, if (formState.dateTimeError != null) MaterialTheme.colorScheme.error else AquaOrange),
                             colors   = CardDefaults.outlinedCardColors(containerColor = AquaSurface)
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Text(
                                     text       = "⏰ Hora Inicio",
                                     style      = MaterialTheme.typography.labelSmall,
-                                    color      = AquaOrange,
+                                    color      = if (formState.dateTimeError != null) MaterialTheme.colorScheme.error else AquaOrange,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Spacer(Modifier.height(4.dp))
@@ -389,11 +374,162 @@ fun NewPlanFormTab(
                         }
                     }
                     Spacer(Modifier.height(8.dp))
+                    if (formState.dateTimeError != null) {
+                        Text(
+                            text       = "⚠️ ${formState.dateTimeError}",
+                            style      = MaterialTheme.typography.labelSmall,
+                            color      = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.Bold
+                        )
+                    } else {
+                        Text(
+                            text       = "✓ Programada para: ${formState.selectedDate} a las ${formState.selectedTime} hrs",
+                            style      = MaterialTheme.typography.labelSmall,
+                            color      = AquaSuccess,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+
+        // ── Sección: Dotación de Personal de Buceo (DIRECTEMAR) ────────────────
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors   = CardDefaults.cardColors(containerColor = AquaNavy),
+                shape    = RoundedCornerShape(12.dp),
+                border   = if (formState.supervisorError != null || formState.diversError != null || formState.standbyDiverError != null) {
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+                } else null
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text       = "✓ Programada para: ${formState.selectedDate} a las ${formState.selectedTime} hrs",
-                        style      = MaterialTheme.typography.labelSmall,
-                        color      = AquaSuccess,
-                        fontWeight = FontWeight.Medium
+                        text       = "👥 Dotación de Buceo (DIRECTEMAR)",
+                        style      = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color      = AquaOrange
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text  = "Asigna el Supervisor a cargo, buzo(s) ejecutores y buzo de emergencia:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(12.dp))
+
+                    // 1. Selector de Supervisor
+                    val supervisors = users.filter { it.role == UserRole.SUPERVISOR }
+                    UserDropdown(
+                        label        = "Supervisor de Buceo a Cargo",
+                        users        = supervisors,
+                        selected     = formState.selectedSupervisor,
+                        onSelect     = { onFormChange(formState.copy(selectedSupervisor = it, supervisorError = null)) },
+                        fieldColors  = fieldColors,
+                        isError      = formState.supervisorError != null,
+                        errorMessage = formState.supervisorError
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+
+                    // 2. Selección de Buzos Principales con botón para añadir más
+                    Text(
+                        text       = "Buzo(s) de la Faena:",
+                        style      = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color      = if (formState.diversError != null) MaterialTheme.colorScheme.error else AquaOrange
+                    )
+                    Spacer(Modifier.height(6.dp))
+
+                    // Lista de buzos seleccionados en Chips
+                    if (formState.selectedDivers.isNotEmpty()) {
+                        Row(
+                            modifier              = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            formState.selectedDivers.forEach { diver ->
+                                InputChip(
+                                    selected = true,
+                                    onClick  = {},
+                                    label    = { Text(diver.name, style = MaterialTheme.typography.labelSmall) },
+                                    trailingIcon = {
+                                        IconButton(
+                                            onClick  = { onRemoveDiver(diver.id) },
+                                            modifier = Modifier.size(20.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Close,
+                                                contentDescription = "Remover buzo",
+                                                modifier            = Modifier.size(14.dp),
+                                                tint                = AquaOrange
+                                            )
+                                        }
+                                    },
+                                    colors = InputChipDefaults.inputChipColors(
+                                        selectedContainerColor = AquaSurface,
+                                        selectedLabelColor     = AquaOrange
+                                    )
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+
+                    // Selector para añadir nuevo buzo
+                    val availableDivers = users.filter { it.role == UserRole.BUZO }
+                    var candidateDiver by remember { mutableStateOf<User?>(null) }
+                    Row(
+                        modifier              = Modifier.fillMaxWidth(),
+                        verticalAlignment     = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            UserDropdown(
+                                label        = "Elegir buzo...",
+                                users        = availableDivers,
+                                selected     = candidateDiver,
+                                onSelect     = { candidateDiver = it },
+                                fieldColors  = fieldColors,
+                                isError      = formState.diversError != null,
+                                errorMessage = null
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                candidateDiver?.let { diver ->
+                                    onAddDiver(diver)
+                                    candidateDiver = null
+                                }
+                            },
+                            enabled  = candidateDiver != null,
+                            colors   = ButtonDefaults.buttonColors(containerColor = AquaOrange),
+                            shape    = RoundedCornerShape(8.dp),
+                            modifier = Modifier.height(52.dp)
+                        ) {
+                            Text("+ Añadir", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (formState.diversError != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text  = formState.diversError,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+
+                    // 3. Selector de Buzo de Emergencia
+                    val standbyDivers = users.filter { it.role == UserRole.BUZO_DE_EMERGENCIA || it.role == UserRole.BUZO }
+                    UserDropdown(
+                        label        = "Buzo de Emergencia en Superficie (Standby)",
+                        users        = standbyDivers,
+                        selected     = formState.selectedStandbyDiver,
+                        onSelect     = { onFormChange(formState.copy(selectedStandbyDiver = it, standbyDiverError = null)) },
+                        fieldColors  = fieldColors,
+                        isError      = formState.standbyDiverError != null,
+                        errorMessage = formState.standbyDiverError
                     )
                 }
             }
@@ -402,45 +538,57 @@ fun NewPlanFormTab(
         // Campo: Ubicación
         item {
             OutlinedTextField(
-                value         = formState.location,
-                onValueChange = { onFormChange(formState.copy(location = it)) },
-                label         = { Text("Ubicación (ej. Jaula 12 — Sector B)") },
-                modifier      = Modifier.fillMaxWidth(),
-                singleLine    = true,
-                colors        = fieldColors
+                value          = formState.location,
+                onValueChange  = { onFormChange(formState.copy(location = it)) },
+                label          = { Text("Ubicación (ej. Jaula 12 — Sector B)") },
+                modifier       = Modifier.fillMaxWidth(),
+                singleLine     = true,
+                colors         = fieldColors,
+                isError        = formState.locationError != null,
+                supportingText = {
+                    formState.locationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
             )
         }
 
         // Campo: Tipo de faena
         item {
             OutlinedTextField(
-                value         = formState.workType,
-                onValueChange = { onFormChange(formState.copy(workType = it)) },
-                label         = { Text("Tipo de faena (ej. Cosecha, Mantención)") },
-                modifier      = Modifier.fillMaxWidth(),
-                singleLine    = true,
-                colors        = fieldColors
+                value          = formState.workType,
+                onValueChange  = { onFormChange(formState.copy(workType = it)) },
+                label          = { Text("Tipo de faena (ej. Cosecha, Mantención)") },
+                modifier       = Modifier.fillMaxWidth(),
+                singleLine     = true,
+                colors         = fieldColors,
+                isError        = formState.workTypeError != null,
+                supportingText = {
+                    formState.workTypeError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
             )
         }
 
         // Campo: Duración estimada
         item {
             OutlinedTextField(
-                value         = formState.duration,
-                onValueChange = { onFormChange(formState.copy(duration = it)) },
-                label         = { Text("Duración estimada (minutos)") },
-                modifier      = Modifier.fillMaxWidth(),
-                singleLine    = true,
+                value           = formState.duration,
+                onValueChange   = { onFormChange(formState.copy(duration = it)) },
+                label           = { Text("Duración estimada (minutos)") },
+                modifier        = Modifier.fillMaxWidth(),
+                singleLine      = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                colors        = fieldColors
+                colors          = fieldColors,
+                isError         = formState.durationError != null,
+                supportingText  = {
+                    formState.durationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
             )
         }
 
         // Selector: Nivel de inmersión
         item {
             LevelDropdown(
-                selected = formState.level,
-                onSelect = { onFormChange(formState.copy(level = it)) },
+                selected    = formState.level,
+                onSelect    = { onFormChange(formState.copy(level = it)) },
                 fieldColors = fieldColors
             )
         }
@@ -448,10 +596,12 @@ fun NewPlanFormTab(
         // Selector: Plantilla de seguridad
         item {
             TemplateDropdown(
-                templates   = templates,
-                selected    = formState.selectedTpl,
-                onSelect    = { onFormChange(formState.copy(selectedTpl = it)) },
-                fieldColors = fieldColors
+                templates    = templates,
+                selected     = formState.selectedTpl,
+                onSelect     = { onFormChange(formState.copy(selectedTpl = it)) },
+                fieldColors  = fieldColors,
+                isError      = formState.templateError != null,
+                errorMessage = formState.templateError
             )
         }
 
@@ -467,16 +617,73 @@ fun NewPlanFormTab(
             )
         }
 
-        // Espacio para que el FAB no tape el último campo
         item { Spacer(Modifier.height(72.dp)) }
     }
 }
 
-// ─── Selectores Dropdown ──────────────────────────────────────────────────────
+// ─── Selectores Dropdown de Personal y Configuración ─────────────────────────
+
+/**
+ * Dropdown reutilizable para seleccionar un [User] según su rol en la faena.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun UserDropdown(
+    label        : String,
+    users        : List<User>,
+    selected     : User?,
+    onSelect     : (User) -> Unit,
+    fieldColors  : TextFieldColors,
+    isError      : Boolean = false,
+    errorMessage : String? = null
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    ExposedDropdownMenuBox(
+        expanded         = expanded,
+        onExpandedChange = { expanded = it }
+    ) {
+        OutlinedTextField(
+            value          = selected?.name ?: "Seleccione $label",
+            onValueChange  = {},
+            readOnly       = true,
+            label          = { Text(label) },
+            trailingIcon   = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            modifier       = Modifier
+                .fillMaxWidth()
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+            colors         = fieldColors,
+            isError        = isError,
+            supportingText = {
+                errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        )
+        ExposedDropdownMenu(
+            expanded         = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor   = AquaSurface
+        ) {
+            users.forEach { user ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(user.name, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text  = user.role.displayName(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    onClick = { onSelect(user); expanded = false }
+                )
+            }
+        }
+    }
+}
 
 /**
  * Dropdown para seleccionar el [ImmersionLevel] de la inmersión.
- * Usa [ExposedDropdownMenuBox] de Material3 para el comportamiento de apertura/cierre.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -519,15 +726,16 @@ fun LevelDropdown(
 
 /**
  * Dropdown para seleccionar una [Template] de seguridad.
- * Muestra el título y tipo de faena de cada plantilla disponible.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TemplateDropdown(
-    templates   : List<Template>,
-    selected    : Template?,
-    onSelect    : (Template?) -> Unit,
-    fieldColors : TextFieldColors
+    templates    : List<Template>,
+    selected     : Template?,
+    onSelect     : (Template?) -> Unit,
+    fieldColors  : TextFieldColors,
+    isError      : Boolean = false,
+    errorMessage : String? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -536,15 +744,19 @@ fun TemplateDropdown(
         onExpandedChange = { expanded = it }
     ) {
         OutlinedTextField(
-            value         = selected?.title ?: "Sin plantilla seleccionada",
-            onValueChange = {},
-            readOnly      = true,
-            label         = { Text("Plantilla de seguridad") },
-            trailingIcon  = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-            modifier      = Modifier
+            value          = selected?.title ?: "Sin plantilla seleccionada",
+            onValueChange  = {},
+            readOnly       = true,
+            label          = { Text("Plantilla de seguridad") },
+            trailingIcon   = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            modifier       = Modifier
                 .fillMaxWidth()
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-            colors        = fieldColors
+            colors         = fieldColors,
+            isError        = isError,
+            supportingText = {
+                errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
         )
         ExposedDropdownMenu(
             expanded         = expanded,
