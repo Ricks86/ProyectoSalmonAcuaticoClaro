@@ -74,6 +74,16 @@ enum class ImmersionLevel {
 }
 
 /**
+ * Convierte el [ImmersionLevel] a su etiqueta legible en español para la UI.
+ */
+fun ImmersionLevel.displayName(): String = when (this) {
+    ImmersionLevel.BASICO       -> "Básico"
+    ImmersionLevel.INTERMEDIO   -> "Intermedio"
+    ImmersionLevel.COMERCIAL    -> "Comercial"
+    ImmersionLevel.ESPECIALISTA -> "Especialista"
+}
+
+/**
  * Ciclo de vida de un [ImmersionPlan].
  *
  * - [PLANIFICADA]: El plan fue creado pero el buzo aún no inicia la faena.

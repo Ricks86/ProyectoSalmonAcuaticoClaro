@@ -1,23 +1,36 @@
 package com.example.aquacheck.view.navigation
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
@@ -26,7 +39,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -35,17 +52,17 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.aquacheck.model.local.entities.ChecklistType
+import com.example.aquacheck.model.local.entities.User
+import com.example.aquacheck.model.local.entities.displayName
 import com.example.aquacheck.model.local.entities.isDiver
 import com.example.aquacheck.model.repository.AquaCheckRepository
+import com.example.aquacheck.ui.theme.AquaDanger
 import com.example.aquacheck.ui.theme.AquaNavy
 import com.example.aquacheck.ui.theme.AquaOrange
 import com.example.aquacheck.ui.theme.AquaSurface
 import com.example.aquacheck.ui.theme.AquaSurfaceVariant
-import com.example.aquacheck.view.screens.BottomNavItem
 import com.example.aquacheck.view.screens.ChecklistScreen
-import com.example.aquacheck.view.screens.DashboardDrawer
 import com.example.aquacheck.view.screens.DashboardScreen
-import com.example.aquacheck.view.screens.DrawerItem
 import com.example.aquacheck.view.screens.HistoryScreen
 import com.example.aquacheck.view.screens.LoginScreen
 import com.example.aquacheck.view.screens.PlannerScreen
@@ -144,134 +161,44 @@ fun AppNavigation(repository: AquaCheckRepository) {
 
     val activeUser = loggedInUser
 
+    val isDiver = activeUser?.role?.isDiver() == true
+
+    /**
+     * Helper de navegación para la barra inferior y el menú lateral.
+     * Mantiene una sola instancia de cada destino en el back stack y preserva el estado.
+     */
+    fun navigateTo(route: String) {
+        navController.navigate(route) {
+            popUpTo(Routes.DASHBOARD) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     // ─── Ítems de la barra de navegación inferior (BottomNav) filtrados por RBAC ────
-    val bottomNavItems = if (activeUser?.role?.isDiver() == true) {
-        listOf(
-            BottomNavItem("Inicio", Icons.Default.Home, isHome = true, onSelect = {
-                navController.navigate(Routes.DASHBOARD) {
-                    popUpTo(Routes.DASHBOARD) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }),
-            BottomNavItem("Historial", Icons.Default.List, onSelect = {
-                navController.navigate(Routes.HISTORY) {
-                    popUpTo(Routes.DASHBOARD) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }),
-            BottomNavItem("Perfil", Icons.Default.Person, onSelect = {
-                navController.navigate(Routes.PROFILE) {
-                    popUpTo(Routes.DASHBOARD) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            })
-        )
-    } else {
-        listOf(
-            BottomNavItem("Inicio", Icons.Default.Home, isHome = true, onSelect = {
-                navController.navigate(Routes.DASHBOARD) {
-                    popUpTo(Routes.DASHBOARD) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }),
-            BottomNavItem("Planificador", Icons.Default.Edit, onSelect = {
-                navController.navigate(Routes.PLANNER) {
-                    popUpTo(Routes.DASHBOARD) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }),
-            BottomNavItem("Historial", Icons.Default.List, onSelect = {
-                navController.navigate(Routes.HISTORY) {
-                    popUpTo(Routes.DASHBOARD) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }),
-            BottomNavItem("Informes", Icons.Default.Check, onSelect = {
-                navController.navigate(Routes.REPORTS) {
-                    popUpTo(Routes.DASHBOARD) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }),
-            BottomNavItem("Perfil", Icons.Default.Person, onSelect = {
-                navController.navigate(Routes.PROFILE) {
-                    popUpTo(Routes.DASHBOARD) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            })
-        )
+    val bottomNavItems = buildList {
+        add(BottomNavItem("Inicio", Icons.Default.Home, isHome = true, onSelect = { navigateTo(Routes.DASHBOARD) }))
+        if (!isDiver) {
+            add(BottomNavItem("Planificador", Icons.Default.Edit, onSelect = { navigateTo(Routes.PLANNER) }))
+        }
+        add(BottomNavItem("Historial", Icons.AutoMirrored.Filled.List, onSelect = { navigateTo(Routes.HISTORY) }))
+        if (!isDiver) {
+            add(BottomNavItem("Informes", Icons.Default.Check, onSelect = { navigateTo(Routes.REPORTS) }))
+        }
+        add(BottomNavItem("Perfil", Icons.Default.Person, onSelect = { navigateTo(Routes.PROFILE) }))
     }
 
     // ─── Ítems del menú lateral (NavigationDrawer) filtrados por RBAC ────────
-    val drawerItems = if (activeUser?.role?.isDiver() == true) {
-        listOf(
-            DrawerItem("Dashboard / Mi Turno", Icons.Default.Home, action = {
-                navController.navigate(Routes.DASHBOARD) {
-                    popUpTo(Routes.DASHBOARD) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }),
-            DrawerItem("Mi Historial Realizado", Icons.Default.List, action = {
-                navController.navigate(Routes.HISTORY) {
-                    popUpTo(Routes.DASHBOARD) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }),
-            DrawerItem("Mi Perfil de Buzo", Icons.Default.Person, action = {
-                navController.navigate(Routes.PROFILE) {
-                    popUpTo(Routes.DASHBOARD) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            })
-        )
-    } else {
-        listOf(
-            DrawerItem("Dashboard / Inicio", Icons.Default.Home, action = {
-                navController.navigate(Routes.DASHBOARD) {
-                    popUpTo(Routes.DASHBOARD) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }),
-            DrawerItem("Planificador de Inmersiones", Icons.Default.Edit, action = {
-                navController.navigate(Routes.PLANNER) {
-                    popUpTo(Routes.DASHBOARD) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }),
-            DrawerItem("Historial General", Icons.Default.List, action = {
-                navController.navigate(Routes.HISTORY) {
-                    popUpTo(Routes.DASHBOARD) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }),
-            DrawerItem("Informes de Rendimiento", Icons.Default.Check, action = {
-                navController.navigate(Routes.REPORTS) {
-                    popUpTo(Routes.DASHBOARD) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }),
-            DrawerItem("Perfil y Configuración", Icons.Default.Person, action = {
-                navController.navigate(Routes.PROFILE) {
-                    popUpTo(Routes.DASHBOARD) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            })
-        )
+    val drawerItems = buildList {
+        add(DrawerItem(if (isDiver) "Dashboard / Mi Turno" else "Dashboard / Inicio", Icons.Default.Home, action = { navigateTo(Routes.DASHBOARD) }))
+        if (!isDiver) {
+            add(DrawerItem("Planificador de Inmersiones", Icons.Default.Edit, action = { navigateTo(Routes.PLANNER) }))
+        }
+        add(DrawerItem(if (isDiver) "Mi Historial Realizado" else "Historial General", Icons.AutoMirrored.Filled.List, action = { navigateTo(Routes.HISTORY) }))
+        if (!isDiver) {
+            add(DrawerItem("Informes de Rendimiento", Icons.Default.Check, action = { navigateTo(Routes.REPORTS) }))
+        }
+        add(DrawerItem(if (isDiver) "Mi Perfil de Buzo" else "Perfil y Configuración", Icons.Default.Person, action = { navigateTo(Routes.PROFILE) }))
     }
 
     // Asegurar que el drawer se cierre inmediatamente si se navega a una pantalla sin Scaffold principal (Login o Checklist)
@@ -387,15 +314,10 @@ fun AppNavigation(repository: AquaCheckRepository) {
                 composable(Routes.DASHBOARD) {
                     val user = loggedInUser ?: return@composable
                     DashboardScreen(
-                        repository             = repository,
-                        loggedInUser           = user,
-                        paddingValues          = innerPadding,
-                        onLogout               = doLogout,
-                        onNavigateToPlanner    = { navController.navigate(Routes.PLANNER) },
-                        onNavigateToHistory    = { navController.navigate(Routes.HISTORY) },
-                        onNavigateToReports    = { navController.navigate(Routes.REPORTS) },
-                        onNavigateToProfile    = { navController.navigate(Routes.PROFILE) },
-                        onNavigateToChecklist  = { planId, type ->
+                        repository            = repository,
+                        loggedInUser          = user,
+                        paddingValues         = innerPadding,
+                        onNavigateToChecklist = { planId, type ->
                             scope.launch { drawerState.close() }
                             navController.navigate(
                                 Routes.checklistRoute(planId, type, user.id, user.id)
@@ -511,5 +433,123 @@ fun AppNavigation(repository: AquaCheckRepository) {
         }
     }
 }
+
+// ─── Modelos y Componentes de Navegación Global ──────────────────────────────
+
+/**
+ * Ítem de la barra de navegación inferior (BottomNav).
+ *
+ * @property label Etiqueta visible bajo el ícono.
+ * @property icon Ícono representativo de la sección.
+ * @property isHome Indica si el destino corresponde a la pestaña de inicio del Dashboard.
+ * @property onSelect Acción de navegación disparada al pulsar este ítem.
+ */
+data class BottomNavItem(
+    val label   : String,
+    val icon    : ImageVector,
+    val isHome  : Boolean = false,
+    val onSelect: () -> Unit = {}
+)
+
+/**
+ * Ítem del menú lateral (NavigationDrawer).
+ *
+ * @property label Nombre descriptivo de la sección según el rol.
+ * @property icon Ícono del menú lateral.
+ * @property action Acción a ejecutar al seleccionar este ítem.
+ */
+data class DrawerItem(
+    val label : String,
+    val icon  : ImageVector,
+    val action: () -> Unit = {}
+)
+
+/**
+ * Contenido del NavigationDrawer lateral con filtrado dinámico RBAC.
+ * Muestra el nombre y rol del usuario activo, los accesos a secciones autorizadas
+ * y el botón para cerrar sesión.
+ *
+ * @param onItemClick Callback invocado al presionar un [DrawerItem]. Ejecuta la acción asignada.
+ */
+@Composable
+fun DashboardDrawer(
+    user        : User,
+    drawerItems : List<DrawerItem>,
+    onItemClick : (item: DrawerItem) -> Unit,
+    onLogout    : () -> Unit
+) {
+    ModalDrawerSheet(drawerContainerColor = AquaSurface) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text       = "AquaCheck",
+                style      = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.ExtraBold,
+                color      = AquaOrange
+            )
+            Text(
+                text  = "AquaChile",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        HorizontalDivider(color = AquaNavy)
+
+        // Información del usuario activo
+        Row(
+            modifier          = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector        = Icons.Default.Person,
+                contentDescription = null,
+                tint               = AquaOrange,
+                modifier           = Modifier.size(32.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text       = user.name,
+                    style      = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text  = user.role.displayName(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        HorizontalDivider(color = AquaNavy)
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Secciones del drawer filtradas según el rol
+        drawerItems.forEach { item ->
+            NavigationDrawerItem(
+                icon   = { Icon(item.icon, contentDescription = item.label, tint = AquaOrange) },
+                label  = { Text(item.label) },
+                selected = false,
+                onClick  = { onItemClick(item) },
+                colors   = NavigationDrawerItemDefaults.colors(
+                    unselectedContainerColor = AquaSurface
+                )
+            )
+        }
+
+        Spacer(modifier = Modifier.weight(1f))
+        HorizontalDivider(color = AquaNavy)
+
+        TextButton(
+            onClick  = onLogout,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(8.dp)
+        ) {
+            Text("Cerrar sesión", color = AquaDanger)
+        }
+    }
+}
+
 
 

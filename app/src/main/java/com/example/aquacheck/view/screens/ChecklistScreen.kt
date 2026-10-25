@@ -68,6 +68,7 @@ import com.example.aquacheck.model.local.entities.ChecklistType
 import com.example.aquacheck.model.local.entities.ImmersionPlan
 import com.example.aquacheck.model.local.entities.ImmersionStatus
 import com.example.aquacheck.model.local.entities.TemplateItem
+import com.example.aquacheck.model.local.entities.displayName
 import com.example.aquacheck.model.repository.AquaCheckRepository
 import com.example.aquacheck.ui.theme.AquaCheckTheme
 import com.example.aquacheck.ui.theme.AquaDanger
@@ -151,8 +152,9 @@ fun ChecklistScreen(
         }
     }
 
-    if (plan == null) {
-        // Estado de carga: muestra un indicador mientras Room resuelve el plan.
+    val currentPlan = plan
+    if (currentPlan == null) {
+        // Estado de carga: muestra un indicador reactivo mientras el Flow de Room resuelve el plan asíncronamente.
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = AquaOrange)
         }
@@ -160,7 +162,7 @@ fun ChecklistScreen(
     }
 
     ChecklistContent(
-        plan             = plan!!,
+        plan             = currentPlan,
         checklistType    = checklistType,
         items            = items,
         answers          = answers,

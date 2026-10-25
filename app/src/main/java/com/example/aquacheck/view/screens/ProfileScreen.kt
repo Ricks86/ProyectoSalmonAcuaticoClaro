@@ -21,8 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
@@ -33,8 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -59,6 +55,7 @@ import com.example.aquacheck.model.local.entities.User
 import com.example.aquacheck.model.local.entities.UserRole
 import com.example.aquacheck.model.local.entities.displayName
 import com.example.aquacheck.ui.theme.AquaCheckTheme
+import com.example.aquacheck.view.components.ProfileHeaderCard
 import com.example.aquacheck.ui.theme.AquaDanger
 import com.example.aquacheck.ui.theme.AquaNavy
 import com.example.aquacheck.ui.theme.AquaOnDark
@@ -67,6 +64,7 @@ import com.example.aquacheck.ui.theme.AquaSuccess
 import com.example.aquacheck.ui.theme.AquaSurface
 import com.example.aquacheck.ui.theme.AquaSurfaceVariant
 import com.example.aquacheck.ui.theme.AquaWarning
+import com.example.aquacheck.view.components.AquaMetricCard
 import com.example.aquacheck.viewmodel.ProfileViewModel
 
 // ─── Pantalla Perfil Principal (Stateful) ─────────────────────────────────────
@@ -189,103 +187,14 @@ fun OperativeProfileContent(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ── 1. Encabezado Operativo ───────────────────────────────────────────
+        // ── 1. Encabezado de Identidad y Cierre de Sesión (Componente Reutilizable) ──
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape    = RoundedCornerShape(14.dp),
-                colors   = CardDefaults.cardColors(containerColor = AquaSurface),
-                border   = BorderStroke(1.dp, AquaNavy)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier          = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Avatar circular con placeholder
-                        Box(
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(CircleShape)
-                                .background(AquaNavy)
-                                .border(BorderStroke(2.dp, AquaOrange), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector        = Icons.Default.Person,
-                                contentDescription = null,
-                                tint               = AquaOrange,
-                                modifier           = Modifier.size(34.dp)
-                            )
-                        }
-
-                        Spacer(Modifier.width(14.dp))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            // Badge superior de rol
-                            Surface(
-                                shape = RoundedCornerShape(4.dp),
-                                color = AquaNavy,
-                                border = BorderStroke(1.dp, AquaOrange)
-                            ) {
-                                Text(
-                                    text     = user.role.displayName().uppercase(),
-                                    color    = AquaOrange,
-                                    style    = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
-
-                            Spacer(Modifier.height(4.dp))
-
-                            Text(
-                                text       = user.name,
-                                style      = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color      = AquaOnDark
-                            )
-
-                            Text(
-                                text  = simulatedEmail,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-
-                            Text(
-                                text  = simulatedCenter,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AquaOrange
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(14.dp))
-
-                    // Botón Outlined rojo para cerrar sesión
-                    OutlinedButton(
-                        onClick  = onLogout,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(40.dp),
-                        shape    = RoundedCornerShape(8.dp),
-                        border   = BorderStroke(1.dp, AquaDanger),
-                        colors   = ButtonDefaults.outlinedButtonColors(contentColor = AquaDanger)
-                    ) {
-                        Icon(
-                            imageVector        = Icons.Default.Settings,
-                            contentDescription = null,
-                            modifier           = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text       = "Cerrar Sesión Operativa",
-                            style      = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
+            ProfileHeaderCard(
+                user            = user,
+                simulatedEmail  = simulatedEmail,
+                simulatedCenter = simulatedCenter,
+                onLogout        = onLogout
+            )
         }
 
         // ── 2. Métricas Rápidas (3 tarjetas en fila) ─────────────────────────
@@ -294,26 +203,26 @@ fun OperativeProfileContent(
                 modifier              = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OperativeMetricCard(
-                    title    = "Matrícula Armada",
-                    value    = maritimeRegistration,
-                    subtitle = "DIRECTEMAR",
+                AquaMetricCard(
+                    title      = "Matrícula Armada",
+                    value      = maritimeRegistration,
+                    subtitle   = "DIRECTEMAR",
                     valueColor = AquaOrange,
-                    modifier = Modifier.weight(1.1f)
+                    modifier   = Modifier.weight(1.1f)
                 )
-                OperativeMetricCard(
-                    title    = "Examen Hiperbárico",
-                    value    = "Vigente\n2027-01-20",
-                    subtitle = "Apto Inmersión",
+                AquaMetricCard(
+                    title      = "Examen Hiperbárico",
+                    value      = "Vigente\n2027-01-20",
+                    subtitle   = "Apto Inmersión",
                     valueColor = AquaSuccess,
-                    modifier = Modifier.weight(1f)
+                    modifier   = Modifier.weight(1f)
                 )
-                OperativeMetricCard(
-                    title    = "Total Inmersiones",
-                    value    = "$totalLoggedDives",
-                    subtitle = "Registradas",
+                AquaMetricCard(
+                    title      = "Total Inmersiones",
+                    value      = "$totalLoggedDives",
+                    subtitle   = "Registradas",
                     valueColor = AquaOnDark,
-                    modifier = Modifier.weight(0.9f)
+                    modifier   = Modifier.weight(0.9f)
                 )
             }
         }
@@ -508,96 +417,21 @@ fun AdminProfileContent(
     onLogout                : () -> Unit
 ) {
     LazyColumn(
-        modifier       = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        modifier            = Modifier.fillMaxSize(),
+        contentPadding      = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ── 1. Encabezado Centrado Corporativo ────────────────────────────────
+        // ── 1. Encabezado de Identidad y Cierre de Sesión (Componente Reutilizable) ──
         item {
-            Column(
-                modifier            = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(80.dp)
-                        .clip(CircleShape)
-                        .background(AquaNavy)
-                        .border(BorderStroke(2.dp, AquaOrange), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector        = Icons.Default.Person,
-                        contentDescription = null,
-                        tint               = AquaOrange,
-                        modifier           = Modifier.size(44.dp)
-                    )
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                Text(
-                    text       = user.name,
-                    style      = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    color      = AquaOnDark
-                )
-
-                Spacer(Modifier.height(6.dp))
-
-                // Chip naranja centrado con el rol
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = AquaOrange
-                ) {
-                    Text(
-                        text       = user.role.displayName(),
-                        color      = Color.Black,
-                        fontWeight = FontWeight.ExtraBold,
-                        style      = MaterialTheme.typography.labelMedium,
-                        modifier   = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
-                    )
-                }
-            }
+            ProfileHeaderCard(
+                user            = user,
+                simulatedEmail  = simulatedEmail,
+                simulatedCenter = simulatedCenter,
+                onLogout        = onLogout
+            )
         }
 
-        // ── 2. Sección Datos de Contacto (Solo Lectura) ───────────────────────
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape    = RoundedCornerShape(12.dp),
-                colors   = CardDefaults.cardColors(containerColor = AquaSurface),
-                border   = BorderStroke(1.dp, AquaNavy)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector        = Icons.Default.Person,
-                            contentDescription = null,
-                            tint               = AquaOrange,
-                            modifier           = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text       = "Datos de Contacto y Operación",
-                            style      = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color      = AquaOrange
-                        )
-                    }
-
-                    Spacer(Modifier.height(14.dp))
-
-                    AdminContactField(label = "Nombre Completo", value = user.name)
-                    Spacer(Modifier.height(10.dp))
-                    AdminContactField(label = "Correo Electrónico Corporativo", value = simulatedEmail)
-                    Spacer(Modifier.height(10.dp))
-                    AdminContactField(label = "Centro de Cultivo Asignado", value = simulatedCenter)
-                }
-            }
-        }
-
-        // ── 3. Sección Actividad en la App ────────────────────────────────────
+        // ── 2. Sección Actividad en la App ────────────────────────────────────
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -647,56 +481,29 @@ fun AdminProfileContent(
             }
         }
 
-        // ── 4. Acciones y Guardado ───────────────────────────────────────────
+        // ── 3. Acciones y Guardado ───────────────────────────────────────────
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Botón Guardar cambios
-                Button(
-                    onClick  = onSave,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape    = RoundedCornerShape(10.dp),
-                    colors   = ButtonDefaults.buttonColors(containerColor = AquaOrange)
-                ) {
-                    Icon(
-                        imageVector        = Icons.Default.Check,
-                        contentDescription = null,
-                        tint               = Color.Black,
-                        modifier           = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text       = "Guardar Cambios de Perfil",
-                        style      = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color      = Color.Black
-                    )
-                }
-
-                // Botón grande de Cerrar Sesión en fondo rojo
-                Button(
-                    onClick  = onLogout,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape    = RoundedCornerShape(10.dp),
-                    colors   = ButtonDefaults.buttonColors(containerColor = AquaDanger)
-                ) {
-                    Icon(
-                        imageVector        = Icons.Default.Edit,
-                        contentDescription = null,
-                        tint               = Color.White,
-                        modifier           = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text       = "Cerrar Sesión Corporativa",
-                        style      = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color      = Color.White
-                    )
-                }
+            Button(
+                onClick  = onSave,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape    = RoundedCornerShape(10.dp),
+                colors   = ButtonDefaults.buttonColors(containerColor = AquaOrange)
+            ) {
+                Icon(
+                    imageVector        = Icons.Default.Check,
+                    contentDescription = null,
+                    tint               = Color.Black,
+                    modifier           = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text       = "Guardar Cambios de Perfil",
+                    style      = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color      = Color.Black
+                )
             }
         }
     }
@@ -704,72 +511,6 @@ fun AdminProfileContent(
 
 // ─── Micro-Componentes Auxiliares ────────────────────────────────────────────
 
-/**
- * Micro-tarjeta de métrica rápida para la vista operativa de buceo.
- */
-@Composable
-fun OperativeMetricCard(
-    title     : String,
-    value     : String,
-    subtitle  : String,
-    valueColor: Color,
-    modifier  : Modifier = Modifier
-) {
-    Card(
-        modifier = modifier,
-        shape    = RoundedCornerShape(10.dp),
-        colors   = CardDefaults.cardColors(containerColor = AquaSurface),
-        border   = BorderStroke(1.dp, AquaNavy)
-    ) {
-        Column(
-            modifier            = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text      = title,
-                style     = MaterialTheme.typography.labelSmall,
-                color     = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text       = value,
-                style      = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color      = valueColor,
-                textAlign  = TextAlign.Center
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text      = subtitle,
-                style     = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                color     = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-/**
- * Campo de texto estilizado en modo solo lectura para la vista administrativa.
- */
-@Composable
-fun AdminContactField(label: String, value: String) {
-    OutlinedTextField(
-        value         = value,
-        onValueChange = {},
-        label         = { Text(label) },
-        readOnly      = true,
-        enabled       = false,
-        modifier      = Modifier.fillMaxWidth(),
-        colors        = OutlinedTextFieldDefaults.colors(
-            disabledTextColor   = AquaOnDark,
-            disabledBorderColor  = AquaNavy,
-            disabledLabelColor   = AquaOrange,
-            disabledContainerColor = AquaSurface
-        )
-    )
-}
 
 /**
  * Indicador cuantitativo de actividad para el perfil administrativo.

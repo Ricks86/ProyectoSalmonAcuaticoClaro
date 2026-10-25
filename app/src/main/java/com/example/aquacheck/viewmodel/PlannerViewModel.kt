@@ -152,6 +152,28 @@ class PlannerViewModel(private val repository: AquaCheckRepository) : ViewModel(
         }
     }
 
+    /**
+     * Sobrecarga de [saveNewPlan] que extrae y persiste los datos directamente desde un [PlanFormState].
+     *
+     * Permite a la UI despachar el objeto de estado completo siguiendo el patrón Unidirectional Data Flow (UDF).
+     */
+    fun saveNewPlan(formState: PlanFormState) {
+        val durationMins = formState.duration.toIntOrNull() ?: 60
+        val dateStr = if (formState.selectedDate.isNotBlank()) formState.selectedDate else _selectedDate.value
+        val timeStr = if (formState.selectedTime.isNotBlank()) formState.selectedTime else _selectedTime.value
+        val scheduledDateTime = "$dateStr $timeStr".trim()
+
+        saveNewPlan(
+            location             = formState.location,
+            workType             = formState.workType,
+            immersionLevel       = formState.level,
+            durationMinutes      = durationMins,
+            tableRecommendations = formState.tables,
+            templateId           = formState.selectedTpl?.id,
+            scheduledDateTime    = scheduledDateTime
+        )
+    }
+
     /** Reinicia la señal [planSaved] para que la UI pueda detectar el próximo guardado. */
     fun onPlanSaveHandled() {
         _planSaved.value = false
@@ -170,3 +192,30 @@ class PlannerViewModel(private val repository: AquaCheckRepository) : ViewModel(
         }
     }
 }
+
+/**
+ * Estado inmutable que encapsula todos los campos del formulario de creación de inmersiones.
+ *
+ * Implementa el patrón UI State de Jetpack Compose, resolviendo el problema de
+ * 'Parameter Explosion' al agrupar los datos del formulario en un único objeto de valor.
+ *
+ * @property location Ubicación de la faena en el centro de cultivo.
+ * @property workType Tipo de trabajo submarino a ejecutar.
+ * @property duration Duración estimada en minutos como texto para el TextField numérico.
+ * @property tables Indicaciones de tablas de descompresión o recomendaciones técnicas.
+ * @property level Categoría técnica de la inmersión (Básico, Comercial, Faena Media, Saturación).
+ * @property selectedTpl Plantilla de seguridad seleccionada para el checklist.
+ * @property selectedDate Fecha programada mediante DatePicker ("dd/MM/yyyy").
+ * @property selectedTime Hora de inicio programada mediante TimePicker ("HH:mm").
+ */
+data class PlanFormState(
+    val location    : String = "",
+    val workType    : String = "",
+    val duration    : String = "60",
+    val tables      : String = "",
+    val level       : ImmersionLevel = ImmersionLevel.BASICO,
+    val selectedTpl : Template? = null,
+    val selectedDate: String = "",
+    val selectedTime: String = ""
+) : java.io.Serializable
+

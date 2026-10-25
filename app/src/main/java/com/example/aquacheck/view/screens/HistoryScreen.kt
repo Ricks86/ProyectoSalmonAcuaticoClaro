@@ -18,8 +18,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -49,6 +50,7 @@ import com.example.aquacheck.model.local.entities.ImmersionPlan
 import com.example.aquacheck.model.local.entities.ImmersionStatus
 import com.example.aquacheck.model.local.entities.User
 import com.example.aquacheck.model.local.entities.UserRole
+import com.example.aquacheck.model.local.entities.displayName
 import com.example.aquacheck.model.repository.AquaCheckRepository
 import com.example.aquacheck.ui.theme.AquaCheckTheme
 import com.example.aquacheck.ui.theme.AquaDanger
@@ -171,7 +173,7 @@ fun HistoryContent(
             label         = { Text("Buscar por ubicación o faena…") },
             modifier      = Modifier.fillMaxWidth(),
             singleLine    = true,
-            leadingIcon   = { Icon(Icons.Default.List, contentDescription = null, tint = AquaOrange) },
+            leadingIcon   = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null, tint = AquaOrange) },
             colors        = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor   = AquaOrange,
                 unfocusedBorderColor = AquaSurfaceVariant,
@@ -209,7 +211,7 @@ fun HistoryContent(
         if (filteredEntries.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Default.List, contentDescription = null,
+                    Icon(Icons.AutoMirrored.Filled.List, contentDescription = null,
                         tint = AquaSurfaceVariant, modifier = Modifier.size(48.dp))
                     Spacer(Modifier.height(12.dp))
                     Text("Sin registros en el historial",
@@ -252,7 +254,7 @@ fun HistoryContent(
 fun HistoryCard(entry: HistoryEntry) {
     val isFullCycle = entry.record.type == ChecklistType.POST
     val statusColor = if (isFullCycle) AquaSuccess else AquaWarning
-    val statusIcon  = if (isFullCycle) Icons.Default.Check else Icons.Default.List
+    val statusIcon  = if (isFullCycle) Icons.Default.Check else Icons.AutoMirrored.Filled.List
     val statusLabel = if (isFullCycle) "Ciclo completo" else "Solo Pre-chequeo"
 
     OutlinedCard(
@@ -285,7 +287,7 @@ fun HistoryCard(entry: HistoryEntry) {
 
                 // Fecha del registro de chequeo
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.List, contentDescription = null,
+                    Icon(Icons.Default.DateRange, contentDescription = null,
                         tint = AquaOrange, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(
