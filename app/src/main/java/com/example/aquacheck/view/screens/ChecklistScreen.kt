@@ -24,22 +24,27 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -89,6 +94,7 @@ import com.example.aquacheck.viewmodel.DraftAnswer
  * @param checklistType Tipo de chequeo: [ChecklistType.PRE] o [ChecklistType.POST].
  * @param supervisorId Id del Supervisor que firma el chequeo.
  * @param diverId Id del Buzo inspeccionado.
+ * @param onNavigateBack Callback invocado al presionar el botón atrás en la barra superior.
  * @param onFinish Callback invocado tras confirmar el checklist. Navega al Dashboard.
  */
 @Composable
@@ -98,6 +104,7 @@ fun ChecklistScreen(
     checklistType : ChecklistType,
     supervisorId  : Int,
     diverId       : Int,
+    onNavigateBack: () -> Unit = {},
     onFinish      : () -> Unit
 ) {
     val viewModel: ChecklistViewModel = viewModel(
@@ -168,6 +175,7 @@ fun ChecklistScreen(
             currentMediaItemId = itemId
             cameraLauncher.launch(null)
         },
+        onNavigateBack   = onNavigateBack,
         onConfirm        = { viewModel.confirmChecklist() }
     )
 }
@@ -187,8 +195,10 @@ fun ChecklistScreen(
  * @param onUpdateAnswer Callback al seleccionar un [AnswerStatus] para un ítem.
  * @param onPickPhoto Callback para abrir el Photo Picker nativo del sistema para un ítem.
  * @param onTakePhoto Callback para abrir la cámara nativa y capturar un Bitmap para un ítem.
+ * @param onNavigateBack Callback para volver a la pantalla anterior.
  * @param onConfirm Callback al presionar "Firmar y Confirmar Checklist".
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChecklistContent(
     plan           : ImmersionPlan,
@@ -198,6 +208,7 @@ fun ChecklistContent(
     onUpdateAnswer : (Int, AnswerStatus) -> Unit,
     onPickPhoto    : (Int) -> Unit,
     onTakePhoto    : (Int) -> Unit,
+    onNavigateBack : () -> Unit = {},
     onConfirm      : () -> Unit
 ) {
     val checklistTitle = when (checklistType) {
@@ -206,6 +217,29 @@ fun ChecklistContent(
     }
 
     Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text       = checklistTitle,
+                        fontWeight = FontWeight.Bold,
+                        color      = AquaOrange
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(
+                            imageVector        = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Volver",
+                            tint               = AquaOrange
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = AquaNavy
+                )
+            )
+        },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick        = onConfirm,
@@ -217,7 +251,9 @@ fun ChecklistContent(
         }
     ) { innerPadding ->
         LazyColumn(
-            modifier       = Modifier.padding(innerPadding),
+            modifier       = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -552,6 +588,7 @@ fun ChecklistContentPreview() {
             onUpdateAnswer = { _, _ -> },
             onPickPhoto    = {},
             onTakePhoto    = {},
+            onNavigateBack = {},
             onConfirm      = {}
         )
     }

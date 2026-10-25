@@ -56,7 +56,7 @@ data class ImmersionPlan(
     val tableRecommendations: String,
     val templateId: Int?,
     val status: ImmersionStatus
-)
+) : java.io.Serializable
 
 /**
  * Categoría técnica de la inmersión según profundidad y complejidad de la faena.

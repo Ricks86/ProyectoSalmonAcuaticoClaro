@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -36,16 +35,15 @@ import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.ui.graphics.Color
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import androidx.compose.material3.DropdownMenu
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -76,6 +74,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.aquacheck.model.local.entities.ChecklistType
 import com.example.aquacheck.model.local.entities.ImmersionLevel
 import com.example.aquacheck.model.local.entities.ImmersionPlan
 import com.example.aquacheck.model.local.entities.ImmersionStatus
@@ -103,13 +102,13 @@ import com.example.aquacheck.viewmodel.PlannerViewModel
  * @param repository Repositorio de datos para el ViewModel.
  * @param onNavigateBack Callback para volver al Dashboard al presionar Atrás.
  * @param onNavigateToChecklist Callback para navegar al checklist de un plan específico.
- *        Recibe el `planId` como parámetro.
+ *        Recibe el `planId` y el `checklistType` como parámetros.
  */
 @Composable
 fun PlannerScreen(
     repository           : AquaCheckRepository,
     onNavigateBack       : () -> Unit,
-    onNavigateToChecklist: (planId: Int) -> Unit,
+    onNavigateToChecklist: (planId: Int, type: ChecklistType) -> Unit,
     paddingValues        : PaddingValues = PaddingValues()
 ) {
     val viewModel: PlannerViewModel = viewModel(factory = PlannerViewModel.Factory(repository))
@@ -167,7 +166,7 @@ fun PlannerContent(
     onDateChange         : (String) -> Unit = {},
     onTimeChange         : (String) -> Unit = {},
     onSavePlan           : (String, String, ImmersionLevel, Int, String, Int?, String) -> Unit,
-    onNavigateToChecklist: (Int) -> Unit
+    onNavigateToChecklist: (planId: Int, type: ChecklistType) -> Unit
 ) {
     // Estado del formulario de nueva inmersión
     var location    by rememberSaveable { mutableStateOf("") }
@@ -175,7 +174,14 @@ fun PlannerContent(
     var duration    by rememberSaveable { mutableStateOf("60") }
     var tables      by rememberSaveable { mutableStateOf("") }
     var level       by rememberSaveable { mutableStateOf(ImmersionLevel.BASICO) }
-    var selectedTpl by rememberSaveable { mutableStateOf<Template?>(null) }
+    var selectedTpl by remember { mutableStateOf<Template?>(null) }
+
+    // Preseleccionar automáticamente la primera plantilla disponible al cargar
+    LaunchedEffect(templates) {
+        if (selectedTpl == null && templates.isNotEmpty()) {
+            selectedTpl = templates.first()
+        }
+    }
 
     Scaffold(
         modifier = Modifier.padding(paddingValues),
@@ -187,7 +193,7 @@ fun PlannerContent(
                         onSavePlan(
                             location, workType, level,
                             duration.toIntOrNull() ?: 60,
-                            tables, selectedTpl?.id,
+                            tables, selectedTpl?.id ?: templates.firstOrNull()?.id ?: 1,
                             "$selectedDate $selectedTime"
                         )
                     },
@@ -267,7 +273,7 @@ fun PlannerContent(
 @Composable
 fun PlanListTab(
     plans                : List<ImmersionPlan>,
-    onNavigateToChecklist: (Int) -> Unit
+    onNavigateToChecklist: (planId: Int, type: ChecklistType) -> Unit
 ) {
     if (plans.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -289,7 +295,8 @@ fun PlanListTab(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(plans) { plan ->
-            PlanCard(plan = plan, onChecklistClick = { onNavigateToChecklist(plan.id) })
+            val checkType = if (plan.status == ImmersionStatus.PLANIFICADA) ChecklistType.PRE else ChecklistType.POST
+            PlanCard(plan = plan, onChecklistClick = { onNavigateToChecklist(plan.id, checkType) })
         }
     }
 }
@@ -442,11 +449,12 @@ fun NewPlanFormTab(
                 TextButton(onClick = {
                     showDatePicker = false
                     datePickerState.selectedDateMillis?.let { millis ->
-                        // Convertir epoch millis (UTC) a LocalDate y formatear a dd/MM/yyyy
-                        val formattedDate = Instant.ofEpochMilli(millis)
-                            .atZone(ZoneId.of("UTC"))
-                            .toLocalDate()
-                            .format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                        // Formatear epoch millis usando SimpleDateFormat con zona horaria UTC
+                        // Compatible con Android API 24+ sin necesidad de librerías de desugaring
+                        val formatter = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).apply {
+                            timeZone = TimeZone.getTimeZone("UTC")
+                        }
+                        val formattedDate = formatter.format(Date(millis))
                         onDateChange(formattedDate)
                     }
                 }) {
@@ -828,7 +836,7 @@ fun PlannerContentPreview() {
             selectedTime          = "08:30",
             onTabChange           = {},
             onSavePlan            = { _, _, _, _, _, _, _ -> },
-            onNavigateToChecklist = {}
+            onNavigateToChecklist = { _, _ -> }
         )
     }
 }

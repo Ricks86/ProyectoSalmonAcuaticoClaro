@@ -70,6 +70,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.aquacheck.model.local.entities.ChecklistType
 import com.example.aquacheck.model.local.entities.ImmersionLevel
 import com.example.aquacheck.model.local.entities.ImmersionPlan
 import com.example.aquacheck.model.local.entities.ImmersionStatus
@@ -150,7 +151,7 @@ fun DashboardScreen(
     onNavigateToHistory    : () -> Unit = {},
     onNavigateToReports    : () -> Unit = {},
     onNavigateToProfile    : () -> Unit = {},
-    onNavigateToChecklist  : (planId: Int) -> Unit = {}
+    onNavigateToChecklist  : (planId: Int, type: ChecklistType) -> Unit = { _, _ -> }
 ) {
     val viewModel: DashboardViewModel = viewModel(
         factory = DashboardViewModel.Factory(repository, loggedInUser)
@@ -217,7 +218,7 @@ fun DashboardContent(
     onNavigateToHistory    : () -> Unit,
     onNavigateToReports    : () -> Unit,
     onNavigateToProfile    : () -> Unit,
-    onNavigateToChecklist  : (planId: Int) -> Unit
+    onNavigateToChecklist  : (planId: Int, type: ChecklistType) -> Unit
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope       = rememberCoroutineScope()
@@ -628,7 +629,7 @@ fun AdminDashboardContent(
     photoCount            : Int,
     envConditions         : DashboardViewModel.EnvironmentalConditions,
     standbyDiver          : DashboardViewModel.StandbyDiverStatus,
-    onNavigateToChecklist : (planId: Int) -> Unit,
+    onNavigateToChecklist : (planId: Int, type: ChecklistType) -> Unit,
     modifier              : Modifier = Modifier
 ) {
     Column(
@@ -862,7 +863,8 @@ fun AdminDashboardContent(
                 Button(
                     onClick  = {
                         val planId = targetPlan?.id ?: 1
-                        onNavigateToChecklist(planId)
+                        val checkType = if (targetPlan?.status == ImmersionStatus.PLANIFICADA) ChecklistType.PRE else ChecklistType.POST
+                        onNavigateToChecklist(planId, checkType)
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1011,7 +1013,7 @@ fun DashboardContentAdminPreview() {
             onNavigateToHistory   = {},
             onNavigateToReports   = {},
             onNavigateToProfile   = {},
-            onNavigateToChecklist = {}
+            onNavigateToChecklist = { _, _ -> }
         )
     }
 }
@@ -1030,7 +1032,7 @@ fun DashboardContentDiverPreview() {
             onNavigateToHistory   = {},
             onNavigateToReports   = {},
             onNavigateToProfile   = {},
-            onNavigateToChecklist = {}
+            onNavigateToChecklist = { _, _ -> }
         )
     }
 }

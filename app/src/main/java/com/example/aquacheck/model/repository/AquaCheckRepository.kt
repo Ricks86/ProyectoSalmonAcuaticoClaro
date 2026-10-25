@@ -49,12 +49,23 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
      * 1. Usuarios → 2. Plantillas → 3. Ítems de Plantilla → 4. Planes de Inmersión.
      */
     suspend fun populateInitialData() {
-        if (userDao.count() > 0) return
+        if (userDao.count() == 0) {
+            insertMockUsers()
+        }
 
-        insertMockUsers()
-        val templateIds = insertMockTemplates()
-        insertMockTemplateItems(templateIds)
-        insertMockImmersionPlans(templateIds)
+        val templateIds = if (templateDao.count() == 0) {
+            insertMockTemplates()
+        } else {
+            listOf(1, 2)
+        }
+
+        if (templateItemDao.count() == 0) {
+            insertMockTemplateItems(templateIds)
+        }
+
+        if (immersionPlanDao.count() == 0) {
+            insertMockImmersionPlans(templateIds)
+        }
     }
 
     /**
@@ -102,7 +113,8 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
      * @param templateIds Los ids de las plantillas creadas en [insertMockTemplates].
      */
     private suspend fun insertMockTemplateItems(templateIds: List<Int>) {
-        val (idCosecha, idRedes) = templateIds
+        val idCosecha = templateIds.getOrNull(0) ?: 1
+        val idRedes = templateIds.getOrNull(1) ?: 2
 
         // Ítems para "Chequeo Estándar — Cosecha"
         templateItemDao.insertAll(
@@ -142,7 +154,8 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
      * @param templateIds Los ids de las plantillas, usados como FK en los planes.
      */
     private suspend fun insertMockImmersionPlans(templateIds: List<Int>) {
-        val (idCosecha, idRedes) = templateIds
+        val idCosecha = templateIds.getOrNull(0) ?: 1
+        val idRedes = templateIds.getOrNull(1) ?: 2
 
         immersionPlanDao.insertAll(
             listOf(

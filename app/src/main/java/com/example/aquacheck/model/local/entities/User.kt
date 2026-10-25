@@ -22,7 +22,7 @@ data class User(
     val id: Int = 0,
     val name: String,
     val role: UserRole
-)
+) : java.io.Serializable
 
 /**
  * Cargos operativos reconocidos en las faenas de buceo de AquaChile.

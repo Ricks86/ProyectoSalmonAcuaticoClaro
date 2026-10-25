@@ -24,4 +24,4 @@ data class Template(
     val title: String,
     val difficultyLevel: String,
     val workType: String
-)
+) : java.io.Serializable

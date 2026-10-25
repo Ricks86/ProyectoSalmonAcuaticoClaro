@@ -86,7 +86,12 @@ class ChecklistViewModel(
             val loadedPlan = repository.immersionPlanDao.getById(planId) ?: return@launch
             _plan.value = loadedPlan
 
-            val templateId = loadedPlan.templateId ?: return@launch
+            // Respaldo de seguridad pedagógico: si el plan se creó sin plantilla explícita,
+            // asignamos por defecto la plantilla 1 (Cosecha/Estándar) para garantizar preguntas activas.
+            val templateId = loadedPlan.templateId ?: 1
+            if (loadedPlan.templateId == null) {
+                repository.immersionPlanDao.update(loadedPlan.copy(templateId = 1))
+            }
 
             // Suscribirse al Flow de ítems y actualizar el estado cuando cambie.
             repository.templateItemDao.getByTemplateId(templateId).collect { loadedItems ->

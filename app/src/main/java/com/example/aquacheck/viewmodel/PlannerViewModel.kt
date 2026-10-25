@@ -8,9 +8,9 @@ import com.example.aquacheck.model.local.entities.ImmersionPlan
 import com.example.aquacheck.model.local.entities.ImmersionStatus
 import com.example.aquacheck.model.local.entities.Template
 import com.example.aquacheck.model.repository.AquaCheckRepository
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -61,19 +61,19 @@ class PlannerViewModel(private val repository: AquaCheckRepository) : ViewModel(
 
     /**
      * Fecha de la inmersión seleccionada mediante el DatePickerDialog nativo de Material 3.
-     * Formato: "dd/MM/yyyy" (ej. "20/10/2026").
+     * Formato: "dd/MM/yyyy" (ej. "20/10/2026"). Compatible con Android API 24+.
      */
     private val _selectedDate = MutableStateFlow(
-        LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+        SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(Date())
     )
     val selectedDate: StateFlow<String> = _selectedDate.asStateFlow()
 
     /**
      * Hora de inicio seleccionada mediante el TimePicker nativo de Material 3.
-     * Formato: "HH:mm" en notación de 24 horas (ej. "08:30").
+     * Formato: "HH:mm" en notación de 24 horas (ej. "08:30"). Compatible con Android API 24+.
      */
     private val _selectedTime = MutableStateFlow(
-        LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
     )
     val selectedTime: StateFlow<String> = _selectedTime.asStateFlow()
 

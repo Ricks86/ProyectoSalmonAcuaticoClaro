@@ -274,11 +274,18 @@ fun AppNavigation(repository: AquaCheckRepository) {
         )
     }
 
+    // Asegurar que el drawer se cierre inmediatamente si se navega a una pantalla sin Scaffold principal (Login o Checklist)
+    LaunchedEffect(isMainScaffoldActive) {
+        if (!isMainScaffoldActive && drawerState.isOpen) {
+            drawerState.close()
+        }
+    }
+
     ModalNavigationDrawer(
         drawerState     = drawerState,
         gesturesEnabled = isMainScaffoldActive,
         drawerContent   = {
-            if (isMainScaffoldActive && activeUser != null) {
+            if (activeUser != null) {
                 DashboardDrawer(
                     user        = activeUser,
                     drawerItems = drawerItems,
@@ -388,9 +395,10 @@ fun AppNavigation(repository: AquaCheckRepository) {
                         onNavigateToHistory    = { navController.navigate(Routes.HISTORY) },
                         onNavigateToReports    = { navController.navigate(Routes.REPORTS) },
                         onNavigateToProfile    = { navController.navigate(Routes.PROFILE) },
-                        onNavigateToChecklist  = { planId ->
+                        onNavigateToChecklist  = { planId, type ->
+                            scope.launch { drawerState.close() }
                             navController.navigate(
-                                Routes.checklistRoute(planId, ChecklistType.PRE, user.id, user.id)
+                                Routes.checklistRoute(planId, type, user.id, user.id)
                             )
                         }
                     )
@@ -412,9 +420,10 @@ fun AppNavigation(repository: AquaCheckRepository) {
                         repository            = repository,
                         paddingValues         = innerPadding,
                         onNavigateBack        = { navController.popBackStack() },
-                        onNavigateToChecklist = { planId ->
+                        onNavigateToChecklist = { planId, type ->
+                            scope.launch { drawerState.close() }
                             navController.navigate(
-                                Routes.checklistRoute(planId, ChecklistType.PRE, user.id, user.id)
+                                Routes.checklistRoute(planId, type, user.id, user.id)
                             )
                         }
                     )
@@ -485,12 +494,13 @@ fun AppNavigation(repository: AquaCheckRepository) {
                     val checkType    = ChecklistType.valueOf(typeStr)
 
                     ChecklistScreen(
-                        repository    = repository,
-                        planId        = planId,
-                        checklistType = checkType,
-                        supervisorId  = supervisorId,
-                        diverId       = diverId,
-                        onFinish      = {
+                        repository     = repository,
+                        planId         = planId,
+                        checklistType  = checkType,
+                        supervisorId   = supervisorId,
+                        diverId        = diverId,
+                        onNavigateBack = { navController.popBackStack() },
+                        onFinish       = {
                             navController.navigate(Routes.DASHBOARD) {
                                 popUpTo(Routes.DASHBOARD) { inclusive = true }
                             }

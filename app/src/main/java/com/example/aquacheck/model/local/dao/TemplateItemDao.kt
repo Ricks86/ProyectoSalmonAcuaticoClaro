@@ -42,4 +42,8 @@ interface TemplateItemDao {
      */
     @Query("DELETE FROM template_items WHERE templateId = :templateId")
     suspend fun deleteByTemplateId(templateId: Int)
+
+    /** Retorna el total de preguntas de seguridad registradas en la base de datos. */
+    @Query("SELECT COUNT(*) FROM template_items")
+    suspend fun count(): Int
 }

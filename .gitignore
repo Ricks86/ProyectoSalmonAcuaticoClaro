@@ -13,3 +13,9 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Documentación interna / Guía para IA y desarrolladores
+/Guía/
+/Guia/
+Guía/
+Guia/
