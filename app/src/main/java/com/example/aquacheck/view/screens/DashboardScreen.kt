@@ -19,18 +19,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
@@ -41,123 +35,99 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aquacheck.model.local.entities.ChecklistType
-import com.example.aquacheck.model.local.entities.ImmersionLevel
 import com.example.aquacheck.model.local.entities.ImmersionPlan
 import com.example.aquacheck.model.local.entities.ImmersionStatus
 import com.example.aquacheck.model.local.entities.User
 import com.example.aquacheck.model.local.entities.UserRole
+import com.example.aquacheck.model.local.entities.displayName
+import com.example.aquacheck.model.local.entities.isDiver
 import com.example.aquacheck.model.repository.AquaCheckRepository
 import com.example.aquacheck.ui.theme.AquaCheckTheme
-import com.example.aquacheck.ui.theme.AquaDanger
-import com.example.aquacheck.ui.theme.AquaNavy
-import com.example.aquacheck.ui.theme.AquaOnDark
-import com.example.aquacheck.ui.theme.AquaOnDarkSecondary
-import com.example.aquacheck.ui.theme.AquaOrange
-import com.example.aquacheck.ui.theme.AquaSuccess
-import com.example.aquacheck.ui.theme.AquaSurface
-import com.example.aquacheck.ui.theme.AquaSurfaceVariant
-import com.example.aquacheck.ui.theme.AquaWarning
+import com.example.aquacheck.ui.theme.aquaColors
 import com.example.aquacheck.view.components.AquaMetricCard
+import com.example.aquacheck.view.components.DashboardCardData
+import com.example.aquacheck.view.components.DashboardMetricGrid
 import com.example.aquacheck.viewmodel.DashboardViewModel
-
-import com.example.aquacheck.model.local.entities.isDiver
-import com.example.aquacheck.model.local.entities.displayName
-
-// ─── Pantalla Principal (Stateful) ────────────────────────────────────────────
 
 /**
  * Pantalla del Dashboard principal de AquaCheck.
  *
- * Actúa como contenedor Stateful: obtiene los datos del [DashboardViewModel],
- * resuelve los planes activos, programados y finalizados, y delega el dibujo
- * condicionalmente según el rol del usuario autenticado:
- * - Si el usuario es un Buzo (`BUZO`, `BUZO_DE_EMERGENCIA`), renderiza [BuzoDashboardContent].
- * - Si es personal Administrativo o de Supervisión (`SUPERVISOR`, `JEFE_DE_CENTRO`, `PREVENCIONISTA`),
- *   renderiza [AdminDashboardContent].
+ * Implementa una arquitectura reactiva que adapta su interfaz según el rol del usuario (RBAC):
+ * - Para el rol de BUZO: Muestra un panel operativo enfocado en su turno actual,
+ *   las inmersiones asignadas y recordatorios de seguridad marítima.
+ * - Para roles ADMINISTRATIVOS (Supervisor, Jefe de Centro, Prevencionista):
+ *   Muestra un panel de control con métricas de supervisión general, condiciones
+ *   ambientales simuladas, estado del buzo de emergencia y acceso rápido al checklist.
  *
- * La navegación global (Scaffold, TopAppBar, NavigationBar y ModalNavigationDrawer) vive en
- * [com.example.aquacheck.view.navigation.AppNavigation], permitiendo que esta pantalla se enfoque
- * exclusivamente en sus métricas y tarjetas operativas.
- *
- * @param repository Repositorio de datos para construir el ViewModel.
- * @param loggedInUser El usuario cuya sesión está activa.
- * @param paddingValues Insets entregados por el Scaffold contenedor en AppNavigation.
- * @param onNavigateToChecklist Callback para navegar al Checklist de un plan específico.
+ * @param repository Repositorio de datos inyectado desde la navegación.
+ * @param loggedInUser Usuario autenticado actualmente.
+ * @param paddingValues Márgenes proporcionados por el Scaffold global.
+ * @param onNavigateToChecklist Callback para navegar al checklist de un plan.
  */
 @Composable
 fun DashboardScreen(
     repository            : AquaCheckRepository,
     loggedInUser          : User,
-    paddingValues         : PaddingValues = PaddingValues(),
-    onNavigateToChecklist : (planId: Int, type: ChecklistType) -> Unit = { _, _ -> }
+    paddingValues         : PaddingValues,
+    onNavigateToChecklist : (planId: Int, type: ChecklistType) -> Unit,
+    modifier              : Modifier = Modifier
 ) {
-    val viewModel: DashboardViewModel = viewModel(
+    val dashboardViewModel: DashboardViewModel = viewModel(
         factory = DashboardViewModel.Factory(repository, loggedInUser)
     )
 
-    val activePlans   by viewModel.activePlans.collectAsState()
-    val plannedPlans  by viewModel.plannedPlans.collectAsState()
-    val finishedPlans by viewModel.finishedPlans.collectAsState()
+    // Estados observados desde el ViewModel
+    val activePlans   by dashboardViewModel.activePlans.collectAsState()
+    val plannedPlans  by dashboardViewModel.plannedPlans.collectAsState()
+    val finishedPlans by dashboardViewModel.finishedPlans.collectAsState()
 
-    if (viewModel.loggedInUser.role.isDiver()) {
-        BuzoDashboardContent(
-            user          = viewModel.loggedInUser,
-            activeCount   = activePlans.size,
-            plannedCount  = plannedPlans.size,
-            finishedCount = finishedPlans.size,
-            modifier      = Modifier.padding(paddingValues)
-        )
-    } else {
-        AdminDashboardContent(
-            user                  = viewModel.loggedInUser,
-            activePlans           = activePlans,
-            plannedPlans          = plannedPlans,
-            finishedPlans         = finishedPlans,
-            complianceRate        = viewModel.complianceRate,
-            photoCount            = viewModel.photoEvidenceCount,
-            envConditions         = viewModel.environmentalConditions,
-            standbyDiver          = viewModel.standbyDiverStatus,
-            onNavigateToChecklist = onNavigateToChecklist,
-            modifier              = Modifier.padding(paddingValues)
-        )
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(paddingValues)
+    ) {
+        if (loggedInUser.role.isDiver()) {
+            DiverDashboardContent(
+                user          = loggedInUser,
+                activeCount   = activePlans.size,
+                plannedCount  = plannedPlans.size,
+                finishedCount = finishedPlans.size
+            )
+        } else {
+            AdminDashboardContent(
+                user                  = loggedInUser,
+                activePlans           = activePlans,
+                plannedPlans          = plannedPlans,
+                finishedPlans         = finishedPlans,
+                complianceRate        = dashboardViewModel.complianceRate,
+                photoCount            = dashboardViewModel.photoEvidenceCount,
+                envConditions         = dashboardViewModel.environmentalConditions,
+                standbyDiver          = dashboardViewModel.standbyDiverStatus,
+                onNavigateToChecklist = onNavigateToChecklist
+            )
+        }
     }
 }
 
 
-
-
-
-
-
-
-// ─── Vista para Roles Operativos (Buzo / Buzo de Emergencia) ─────────────────
+// ─── Vista para el Rol de Buzo (Panel Operativo) ──────────────────────────────
 
 /**
- * Vista de Dashboard optimizada para personal operativo de inmersión.
+ * Vista de Dashboard optimizada para el buzo operativo.
  *
- * Características pedagógicas y de diseño:
- * - Saludo directo y rol destacado en acento naranja (#F5991D).
- * - Sección simple "Resumen de faenas".
- * - Grid visual 2x2 con las 4 tarjetas operativas directas: En Curso, Programadas,
- *   Completadas y Total.
- * - Tarjeta informativa con recordatorio del protocolo de inmersión sin omisiones.
- *
- * @param user Usuario autenticado con rol de Buzo.
- * @param activeCount Cantidad de faenas en curso actualmente.
- * @param plannedCount Cantidad de faenas programadas.
- * @param finishedCount Cantidad de faenas completadas en el historial.
+ * Presenta información concisa sobre su turno:
+ * - Saludo con nombre del buzo.
+ * - Grid 2x2 de métricas con el recuento de faenas (En Curso, Programadas, Completadas y Total).
+ * - Recordatorio de seguridad marítima (Cero Omisiones).
  */
 @Composable
-fun BuzoDashboardContent(
+fun DiverDashboardContent(
     user         : User,
     activeCount  : Int,
     plannedCount : Int,
@@ -180,14 +150,14 @@ fun BuzoDashboardContent(
             text       = user.name,
             style      = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.ExtraBold,
-            color      =    AquaOnDark
+            color      = MaterialTheme.colorScheme.onSurface
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text       = user.role.displayName(),
             style      = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
-            color      = AquaOrange
+            color      = MaterialTheme.colorScheme.primary
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -197,65 +167,38 @@ fun BuzoDashboardContent(
             text       = "Resumen de faenas",
             style      = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
-            color      = AquaOnDark
+            color      = MaterialTheme.colorScheme.onSurface
         )
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 3. Grid 2x2 de 4 tarjetas
-        Row(
-            modifier              = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(modifier = Modifier.weight(1f)) {
-                SummaryCard(
-                    data = DashboardCardData(
-                        title       = "En Curso",
-                        count       = activeCount,
-                        subtitle    = "Faenas activas ahora",
-                        accentColor = AquaOrange
-                    )
-                )
-            }
-            Box(modifier = Modifier.weight(1f)) {
-                SummaryCard(
-                    data = DashboardCardData(
-                        title       = "Programadas",
-                        count       = plannedCount,
-                        subtitle    = "Próximas faenas",
-                        accentColor = AquaWarning
-                    )
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Row(
-            modifier              = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(modifier = Modifier.weight(1f)) {
-                SummaryCard(
-                    data = DashboardCardData(
-                        title       = "Completadas",
-                        count       = finishedCount,
-                        subtitle    = "En el historial",
-                        accentColor = AquaSuccess
-                    )
-                )
-            }
-            Box(modifier = Modifier.weight(1f)) {
-                SummaryCard(
-                    data = DashboardCardData(
-                        title       = "Total",
-                        count       = activeCount + plannedCount + finishedCount,
-                        subtitle    = "Todos los planes",
-                        accentColor = AquaNavy
-                    )
-                )
-            }
-        }
+        // 3. Grid 2x2 de 4 tarjetas operativas
+        DashboardMetricGrid(
+            item1 = DashboardCardData(
+                title       = "En Curso",
+                count       = activeCount,
+                subtitle    = "Faenas activas ahora",
+                accentColor = MaterialTheme.colorScheme.primary
+            ),
+            item2 = DashboardCardData(
+                title       = "Programadas",
+                count       = plannedCount,
+                subtitle    = "Próximas faenas",
+                accentColor = MaterialTheme.colorScheme.secondary
+            ),
+            item3 = DashboardCardData(
+                title       = "Completadas",
+                count       = finishedCount,
+                subtitle    = "En el historial",
+                accentColor = MaterialTheme.aquaColors.success
+            ),
+            item4 = DashboardCardData(
+                title       = "Total",
+                count       = activeCount + plannedCount + finishedCount,
+                subtitle    = "Todos los planes",
+                accentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        )
 
         Spacer(modifier = Modifier.height(20.dp))
 
@@ -263,8 +206,8 @@ fun BuzoDashboardContent(
         OutlinedCard(
             modifier = Modifier.fillMaxWidth(),
             shape    = RoundedCornerShape(12.dp),
-            border   = BorderStroke(1.dp, AquaNavy),
-            colors   = CardDefaults.outlinedCardColors(containerColor = AquaSurface)
+            border   = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            colors   = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Row(
                 modifier          = Modifier.padding(14.dp),
@@ -274,7 +217,7 @@ fun BuzoDashboardContent(
                     modifier = Modifier
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(AquaOrange)
+                        .background(MaterialTheme.colorScheme.primary)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
@@ -282,12 +225,12 @@ fun BuzoDashboardContent(
                         text       = "Protocolo Cero Omisiones",
                         style      = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
-                        color      = AquaOrange
+                        color      = MaterialTheme.colorScheme.primary
                     )
                     Text(
                         text  = "Mantenga comunicación radial constante. No inicie el descenso sin autorización presencial del Supervisor.",
                         style = MaterialTheme.typography.labelSmall,
-                        color = AquaOnDarkSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -331,14 +274,14 @@ fun AdminDashboardContent(
         // 1. Encabezado Administrativo
         Surface(
             shape  = RoundedCornerShape(6.dp),
-            color  = AquaNavy,
-            border = BorderStroke(1.dp, AquaNavy.copy(alpha = 0.8f))
+            color  = MaterialTheme.colorScheme.primaryContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
         ) {
             Text(
                 text          = user.role.displayName().uppercase(),
                 style         = MaterialTheme.typography.labelSmall,
                 fontWeight    = FontWeight.Bold,
-                color         = AquaOnDark,
+                color         = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier      = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 letterSpacing = 1.sp
             )
@@ -350,7 +293,7 @@ fun AdminDashboardContent(
             text       = "Hola, ${user.name}",
             style      = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.ExtraBold,
-            color      = AquaOnDark
+            color      = MaterialTheme.colorScheme.onSurface
         )
 
         Spacer(modifier = Modifier.height(4.dp))
@@ -367,8 +310,8 @@ fun AdminDashboardContent(
         OutlinedCard(
             modifier = Modifier.fillMaxWidth(),
             shape    = RoundedCornerShape(12.dp),
-            border   = BorderStroke(1.dp, AquaNavy),
-            colors   = CardDefaults.outlinedCardColors(containerColor = AquaSurface)
+            border   = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            colors   = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Row(
                 modifier          = Modifier
@@ -380,7 +323,7 @@ fun AdminDashboardContent(
                     modifier = Modifier
                         .size(10.dp)
                         .clip(CircleShape)
-                        .background(AquaSuccess)
+                        .background(MaterialTheme.aquaColors.success)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -388,22 +331,22 @@ fun AdminDashboardContent(
                         text       = "${standbyDiver.diverName} (${standbyDiver.status})",
                         style      = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
-                        color      = AquaOnDark
+                        color      = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text  = standbyDiver.detail,
                         style = MaterialTheme.typography.labelSmall,
-                        color = AquaOnDarkSecondary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = AquaSuccess.copy(alpha = 0.15f)
+                    color = MaterialTheme.aquaColors.successContainer
                 ) {
                     Text(
                         text       = "Buzo de Emergencia",
                         style      = MaterialTheme.typography.labelSmall,
-                        color      = AquaSuccess,
+                        color      = MaterialTheme.aquaColors.onSuccessContainer,
                         fontWeight = FontWeight.SemiBold,
                         modifier   = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
@@ -421,19 +364,19 @@ fun AdminDashboardContent(
             AquaMetricCard(
                 title      = "Temp. Agua",
                 value      = envConditions.waterTemp,
-                valueColor = AquaOrange,
+                valueColor = MaterialTheme.colorScheme.primary,
                 modifier   = Modifier.weight(1f)
             )
             AquaMetricCard(
                 title      = "Visibilidad",
                 value      = envConditions.visibility,
-                valueColor = AquaOrange,
+                valueColor = MaterialTheme.colorScheme.primary,
                 modifier   = Modifier.weight(1f)
             )
             AquaMetricCard(
                 title      = "Corriente",
                 value      = envConditions.current,
-                valueColor = AquaOrange,
+                valueColor = MaterialTheme.colorScheme.primary,
                 modifier   = Modifier.weight(1f)
             )
         }
@@ -442,59 +385,32 @@ fun AdminDashboardContent(
 
         // 4. Grid de Métricas de Supervisión (2x2)
         val todayTotal = activePlans.size + plannedPlans.size
-        Row(
-            modifier              = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(modifier = Modifier.weight(1f)) {
-                SummaryCard(
-                    data = DashboardCardData(
-                        title       = "Inmersiones Hoy",
-                        count       = todayTotal,
-                        subtitle    = "${activePlans.size} en chequeo / curso",
-                        accentColor = AquaOrange
-                    )
-                )
-            }
-            Box(modifier = Modifier.weight(1f)) {
-                SummaryCard(
-                    data = DashboardCardData(
-                        title       = "Conformidad",
-                        count       = 98,
-                        subtitle    = "$complianceRate Cero omisiones",
-                        accentColor = AquaSuccess
-                    )
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Row(
-            modifier              = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(modifier = Modifier.weight(1f)) {
-                SummaryCard(
-                    data = DashboardCardData(
-                        title       = "Evidencias",
-                        count       = photoCount,
-                        subtitle    = "Capturas fotográficas",
-                        accentColor = AquaOnDark
-                    )
-                )
-            }
-            Box(modifier = Modifier.weight(1f)) {
-                SummaryCard(
-                    data = DashboardCardData(
-                        title       = "Total Histórico",
-                        count       = activePlans.size + plannedPlans.size + finishedPlans.size,
-                        subtitle    = "Planes registrados",
-                        accentColor = AquaNavy
-                    )
-                )
-            }
-        }
+        DashboardMetricGrid(
+            item1 = DashboardCardData(
+                title       = "Inmersiones Hoy",
+                count       = todayTotal,
+                subtitle    = "${activePlans.size} en chequeo / curso",
+                accentColor = MaterialTheme.colorScheme.primary
+            ),
+            item2 = DashboardCardData(
+                title       = "Conformidad",
+                count       = 98,
+                subtitle    = "$complianceRate Cero omisiones",
+                accentColor = MaterialTheme.aquaColors.success
+            ),
+            item3 = DashboardCardData(
+                title       = "Evidencias",
+                count       = photoCount,
+                subtitle    = "Capturas fotográficas",
+                accentColor = MaterialTheme.colorScheme.secondary
+            ),
+            item4 = DashboardCardData(
+                title       = "Total Histórico",
+                count       = activePlans.size + plannedPlans.size + finishedPlans.size,
+                subtitle    = "Planes registrados",
+                accentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        )
 
         Spacer(modifier = Modifier.height(20.dp))
 
@@ -503,8 +419,8 @@ fun AdminDashboardContent(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape    = RoundedCornerShape(16.dp),
-            colors   = CardDefaults.cardColors(containerColor = AquaSurface),
-            border   = BorderStroke(1.5.dp, AquaOrange.copy(alpha = 0.8f))
+            colors   = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border   = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Row(
@@ -514,12 +430,12 @@ fun AdminDashboardContent(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = AquaOrange.copy(alpha = 0.2f)
+                        color = MaterialTheme.colorScheme.primaryContainer
                     ) {
                         Text(
                             text          = "EN CHEQUEO PREVIO",
                             style         = MaterialTheme.typography.labelSmall,
-                            color         = AquaOrange,
+                            color         = MaterialTheme.colorScheme.onPrimaryContainer,
                             fontWeight    = FontWeight.ExtraBold,
                             modifier      = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             letterSpacing = 1.sp
@@ -529,7 +445,7 @@ fun AdminDashboardContent(
                     Text(
                         text       = "Prioridad Alta",
                         style      = MaterialTheme.typography.labelSmall,
-                        color      = AquaDanger,
+                        color      = MaterialTheme.colorScheme.error,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -540,7 +456,7 @@ fun AdminDashboardContent(
                     text       = targetPlan?.workType ?: "Inspección de Mallas Peceras",
                     style      = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color      = AquaOnDark
+                    color      = MaterialTheme.colorScheme.onSurface
                 )
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -563,12 +479,15 @@ fun AdminDashboardContent(
                         .fillMaxWidth()
                         .height(48.dp),
                     shape    = RoundedCornerShape(10.dp),
-                    colors   = ButtonDefaults.buttonColors(containerColor = AquaOrange)
+                    colors   = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor   = MaterialTheme.colorScheme.onPrimary
+                    )
                 ) {
                     Icon(
                         imageVector        = Icons.Default.PlayArrow,
                         contentDescription = null,
-                        tint               = Color.Black,
+                        tint               = MaterialTheme.colorScheme.onPrimary,
                         modifier           = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -576,7 +495,7 @@ fun AdminDashboardContent(
                         text       = "Continuar Checklist Digital",
                         style      = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.ExtraBold,
-                        color      = Color.Black
+                        color      = MaterialTheme.colorScheme.onPrimary
                     )
                 }
             }
@@ -584,98 +503,14 @@ fun AdminDashboardContent(
     }
 }
 
-
-
-/**
- * Datos necesarios para renderizar una tarjeta de resumen en el grid del Dashboard.
- *
- * @property title Título de la tarjeta (ej. "En Curso").
- * @property count Número a destacar visualmente (cantidad de planes en ese estado).
- * @property subtitle Texto secundario que contextualiza el contador.
- * @property accentColor Color del borde superior y del contador, según el estado semántico.
- */
-data class DashboardCardData(
-    val title      : String,
-    val count      : Int,
-    val subtitle   : String,
-    val accentColor: androidx.compose.ui.graphics.Color
-)
-
-/**
- * Tarjeta individual del grid de resumen del Dashboard.
- * Muestra un contador prominente y una descripción del estado del plan.
- */
-@Composable
-fun SummaryCard(data: DashboardCardData) {
-    Card(
-        modifier  = Modifier.fillMaxWidth(),
-        shape     = RoundedCornerShape(12.dp),
-        colors    = CardDefaults.cardColors(containerColor = AquaSurface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text       = data.count.toString(),
-                style      = MaterialTheme.typography.displaySmall,
-                fontWeight = FontWeight.ExtraBold,
-                color      = data.accentColor
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text       = data.title,
-                style      = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text  = data.subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-
 // ─── Previews ─────────────────────────────────────────────────────────────────
 
 @Preview(showBackground = true)
 @Composable
-fun DashboardContentAdminPreview() {
+fun DiverDashboardPreview() {
     AquaCheckTheme {
-        AdminDashboardContent(
-            user                  = User(1, "María González", UserRole.SUPERVISOR),
-            activePlans           = listOf(
-                ImmersionPlan(
-                    id                   = 1,
-                    date                 = "2026-09-18",
-                    location             = "Jaula 104 — Sector B",
-                    assignedEquipment    = "DESCO Modelo X + Compresor Honda GX200",
-                    workType             = "Inspección de Mallas Peceras",
-                    immersionLevel       = ImmersionLevel.COMERCIAL,
-                    navyApproved         = true,
-                    durationMinutes      = 60,
-                    tableRecommendations = "Tabla US Navy Rev.7",
-                    templateId           = 1,
-                    status               = ImmersionStatus.EN_CURSO
-                )
-            ),
-            plannedPlans          = emptyList(),
-            finishedPlans         = emptyList(),
-            complianceRate        = "98.4%",
-            photoCount            = 14,
-            envConditions         = DashboardViewModel.EnvironmentalConditions(),
-            standbyDiver          = DashboardViewModel.StandbyDiverStatus(),
-            onNavigateToChecklist = { _, _ -> }
-        )
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun DashboardContentDiverPreview() {
-    AquaCheckTheme {
-        BuzoDashboardContent(
-            user          = User(2, "Carlos Mendoza", UserRole.BUZO),
+        DiverDashboardContent(
+            user          = User(1, "Pedro Pablo Gómez", UserRole.BUZO),
             activeCount   = 1,
             plannedCount  = 2,
             finishedCount = 5
@@ -683,3 +518,20 @@ fun DashboardContentDiverPreview() {
     }
 }
 
+@Preview(showBackground = true)
+@Composable
+fun AdminDashboardPreview() {
+    AquaCheckTheme {
+        AdminDashboardContent(
+            user                  = User(2, "Carlos Mendoza", UserRole.SUPERVISOR),
+            activePlans           = emptyList(),
+            plannedPlans          = emptyList(),
+            finishedPlans         = emptyList(),
+            complianceRate        = "100%",
+            photoCount            = 12,
+            envConditions         = DashboardViewModel.EnvironmentalConditions("9.5 °C", "12 m", "0.4 nudos"),
+            standbyDiver          = DashboardViewModel.StandbyDiverStatus("Juan Pérez", "En puente", "Listo"),
+            onNavigateToChecklist = { _, _ -> }
+        )
+    }
+}

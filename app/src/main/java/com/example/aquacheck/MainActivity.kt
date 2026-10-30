@@ -4,6 +4,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import com.example.aquacheck.model.local.AquaCheckDatabase
 import com.example.aquacheck.model.repository.AquaCheckRepository
 import com.example.aquacheck.ui.theme.AquaCheckTheme
@@ -12,11 +16,9 @@ import com.example.aquacheck.view.navigation.AppNavigation
 /**
  * Única Activity de la aplicación (Single-Activity Architecture).
  *
- * Su responsabilidad es mínima: instanciar la base de datos y el repositorio
- * (inyección de dependencias manual para el MVP), y entregar el control a
- * [AppNavigation] dentro del tema visual de la app.
- *
- * En un proyecto de producción, esta lógica de inyección migra a Hilt o Koin.
+ * Administra el estado reactivo global del tema visual (Modo Sol ☀️ / Modo Bodega 🌙),
+ * persistido mediante [rememberSaveable] para sobrevivir a rotaciones de pantalla y cambios de configuración.
+ * Inyecta el repositorio a [AppNavigation] y permite alternar dinámicamente el tema en vivo.
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -29,8 +31,15 @@ class MainActivity : ComponentActivity() {
         val repository = AquaCheckRepository(database)
 
         setContent {
-            AquaCheckTheme {
-                AppNavigation(repository = repository)
+            // Modo Bodega (oscuro) por defecto para entornos de interior/noche en faenas acuícolas
+            var isDarkTheme by rememberSaveable { mutableStateOf(true) }
+
+            AquaCheckTheme(darkTheme = isDarkTheme) {
+                AppNavigation(
+                    repository    = repository,
+                    isDarkTheme   = isDarkTheme,
+                    onToggleTheme = { isDarkTheme = !isDarkTheme }
+                )
             }
         }
     }

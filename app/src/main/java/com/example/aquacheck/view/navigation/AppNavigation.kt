@@ -1,5 +1,6 @@
 package com.example.aquacheck.view.navigation
 
+import android.app.Activity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,8 +12,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.DrawerValue
@@ -36,11 +39,14 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -56,11 +62,6 @@ import com.example.aquacheck.model.local.entities.User
 import com.example.aquacheck.model.local.entities.displayName
 import com.example.aquacheck.model.local.entities.isDiver
 import com.example.aquacheck.model.repository.AquaCheckRepository
-import com.example.aquacheck.ui.theme.AquaDanger
-import com.example.aquacheck.ui.theme.AquaNavy
-import com.example.aquacheck.ui.theme.AquaOrange
-import com.example.aquacheck.ui.theme.AquaSurface
-import com.example.aquacheck.ui.theme.AquaSurfaceVariant
 import com.example.aquacheck.view.screens.ChecklistScreen
 import com.example.aquacheck.view.screens.DashboardScreen
 import com.example.aquacheck.view.screens.HistoryScreen
@@ -126,10 +127,16 @@ object Routes {
  * Cada pantalla autenticada recibe los `PaddingValues` del Scaffold para no solaparse con las barras.
  *
  * @param repository La instancia del repositorio creada en [MainActivity].
+ * @param isDarkTheme Estado booleano del tema (`true` para Modo Bodega / oscuro, `false` para Modo Sol / claro).
+ * @param onToggleTheme Callback invocado al pulsar el botón conmutador de tema en la barra superior.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppNavigation(repository: AquaCheckRepository) {
+fun AppNavigation(
+    repository: AquaCheckRepository,
+    isDarkTheme: Boolean = true,
+    onToggleTheme: () -> Unit = {}
+) {
     val navController = rememberNavController()
     val authViewModel: AuthViewModel = viewModel(
         factory = AuthViewModel.Factory(repository)
@@ -226,15 +233,28 @@ fun AppNavigation(repository: AquaCheckRepository) {
             }
         }
     ) {
+        val view = LocalView.current
+        if (!view.isInEditMode && isMainScaffoldActive) {
+            SideEffect {
+                val window = (view.context as? Activity)?.window ?: return@SideEffect
+                // Dado que el TopAppBar institucional es azul marino oscuro tanto en modo claro (#0F3C78)
+                // como en modo oscuro (#1E4685), los íconos de la barra de estado deben ser siempre blancos.
+                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
+            }
+        }
+
         Scaffold(
             topBar = {
                 if (isMainScaffoldActive) {
+                    val topBarBg = if (isDarkTheme) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.secondary
+                    val topBarFg = if (isDarkTheme) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSecondary
+
                     TopAppBar(
                         title = {
                             Text(
                                 text       = "AquaCheck",
                                 fontWeight = FontWeight.ExtraBold,
-                                color      = AquaOrange
+                                color      = topBarFg
                             )
                         },
                         navigationIcon = {
@@ -242,19 +262,31 @@ fun AppNavigation(repository: AquaCheckRepository) {
                                 Icon(
                                     imageVector        = Icons.Default.Menu,
                                     contentDescription = "Abrir menú",
-                                    tint               = AquaOrange
+                                    tint               = topBarFg
+                                )
+                            }
+                        },
+                        actions = {
+                            IconButton(onClick = onToggleTheme) {
+                                Icon(
+                                    imageVector        = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                    contentDescription = if (isDarkTheme) "Cambiar a Modo Sol" else "Cambiar a Modo Bodega",
+                                    tint               = topBarFg
                                 )
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = AquaNavy
+                            containerColor             = topBarBg,
+                            titleContentColor          = topBarFg,
+                            navigationIconContentColor = topBarFg,
+                            actionIconContentColor     = topBarFg
                         )
                     )
                 }
             },
             bottomBar = {
                 if (isMainScaffoldActive) {
-                    NavigationBar(containerColor = AquaSurface) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                         bottomNavItems.forEach { item ->
                             val isSelected = when (item.label) {
                                 "Inicio"       -> currentRoute == Routes.DASHBOARD
@@ -280,9 +312,9 @@ fun AppNavigation(repository: AquaCheckRepository) {
                                 },
                                 label    = { Text(item.label) },
                                 colors   = NavigationBarItemDefaults.colors(
-                                    selectedIconColor   = AquaOrange,
-                                    selectedTextColor   = AquaOrange,
-                                    indicatorColor      = AquaSurfaceVariant,
+                                    selectedIconColor   = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    selectedTextColor   = MaterialTheme.colorScheme.primary,
+                                    indicatorColor      = MaterialTheme.colorScheme.primaryContainer,
                                     unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -304,7 +336,9 @@ fun AppNavigation(repository: AquaCheckRepository) {
                             navController.navigate(Routes.DASHBOARD) {
                                 popUpTo(Routes.LOGIN) { inclusive = true }
                             }
-                        }
+                        },
+                        isDarkTheme    = isDarkTheme,
+                        onToggleTheme  = onToggleTheme
                     )
                 }
 
@@ -471,13 +505,17 @@ fun DashboardDrawer(
     onItemClick : (item: DrawerItem) -> Unit,
     onLogout    : () -> Unit
 ) {
-    ModalDrawerSheet(drawerContainerColor = AquaSurface) {
-        Column(modifier = Modifier.padding(16.dp)) {
+    ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surface) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp)
+        ) {
             Text(
                 text       = "AquaCheck",
                 style      = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.ExtraBold,
-                color      = AquaOrange
+                color      = MaterialTheme.colorScheme.primary
             )
             Text(
                 text  = "AquaChile",
@@ -486,7 +524,7 @@ fun DashboardDrawer(
             )
         }
 
-        HorizontalDivider(color = AquaNavy)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
         // Información del usuario activo
         Row(
@@ -496,7 +534,7 @@ fun DashboardDrawer(
             Icon(
                 imageVector        = Icons.Default.Person,
                 contentDescription = null,
-                tint               = AquaOrange,
+                tint               = MaterialTheme.colorScheme.primary,
                 modifier           = Modifier.size(32.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -504,7 +542,8 @@ fun DashboardDrawer(
                 Text(
                     text       = user.name,
                     style      = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    color      = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text  = user.role.displayName(),
@@ -514,24 +553,29 @@ fun DashboardDrawer(
             }
         }
 
-        HorizontalDivider(color = AquaNavy)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Secciones del drawer filtradas según el rol
+        // Secciones del drawer filtradas según el rol (Regla 60-30-10: íconos inactivos en onSurfaceVariant)
         drawerItems.forEach { item ->
             NavigationDrawerItem(
-                icon   = { Icon(item.icon, contentDescription = item.label, tint = AquaOrange) },
-                label  = { Text(item.label) },
+                icon     = { Icon(item.icon, contentDescription = item.label) },
+                label    = { Text(item.label) },
                 selected = false,
                 onClick  = { onItemClick(item) },
                 colors   = NavigationDrawerItemDefaults.colors(
-                    unselectedContainerColor = AquaSurface
+                    unselectedContainerColor = MaterialTheme.colorScheme.surface,
+                    unselectedIconColor      = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor      = MaterialTheme.colorScheme.onSurfaceVariant,
+                    selectedContainerColor   = MaterialTheme.colorScheme.primaryContainer,
+                    selectedIconColor        = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedTextColor        = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             )
         }
 
         Spacer(modifier = Modifier.weight(1f))
-        HorizontalDivider(color = AquaNavy)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
         TextButton(
             onClick  = onLogout,
@@ -539,7 +583,11 @@ fun DashboardDrawer(
                 .fillMaxWidth()
                 .padding(8.dp)
         ) {
-            Text("Cerrar sesión", color = AquaDanger)
+            Text(
+                text       = "Cerrar sesión",
+                color      = MaterialTheme.colorScheme.error,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }

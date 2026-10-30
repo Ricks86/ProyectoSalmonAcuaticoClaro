@@ -33,18 +33,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.aquacheck.model.local.entities.User
 import com.example.aquacheck.model.local.entities.displayName
-import com.example.aquacheck.ui.theme.AquaDanger
-import com.example.aquacheck.ui.theme.AquaNavy
-import com.example.aquacheck.ui.theme.AquaOnDark
-import com.example.aquacheck.ui.theme.AquaOrange
-import com.example.aquacheck.ui.theme.AquaSurface
 
 /**
  * Componente atómico reutilizable del Design System que consolida la identidad visual del usuario
  * (avatar circular corporativo, badge de rol, nombre completo, correo institucional,
  * centro de cultivo asignado y botón de cierre de sesión).
  *
- * Aplica el principio DRY al unificar la presentación entre perfiles operativos y administrativos.
+ * Aplica el principio DRY al unificar la presentación entre perfiles operativos y administrativos
+ * consumiendo exclusivamente tokens semánticos de [MaterialTheme.colorScheme] según la regla 60-30-10.
  *
  * @param user Usuario autenticado en el sistema.
  * @param simulatedEmail Correo electrónico corporativo simulado.
@@ -63,27 +59,27 @@ fun ProfileHeaderCard(
     Card(
         modifier = modifier.fillMaxWidth(),
         shape    = RoundedCornerShape(14.dp),
-        colors   = CardDefaults.cardColors(containerColor = AquaSurface),
-        border   = BorderStroke(1.dp, AquaNavy)
+        colors   = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border   = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier          = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Avatar circular con placeholder e icono corporativo
+                // Avatar circular con contenedor secondaryContainer, borde primary e ícono onSecondaryContainer
                 Box(
                     modifier = Modifier
                         .size(64.dp)
                         .clip(CircleShape)
-                        .background(AquaNavy)
-                        .border(BorderStroke(2.dp, AquaOrange), CircleShape),
+                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .border(BorderStroke(2.dp, MaterialTheme.colorScheme.primary), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector        = Icons.Default.Person,
                         contentDescription = null,
-                        tint               = AquaOrange,
+                        tint               = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier           = Modifier.size(34.dp)
                     )
                 }
@@ -91,15 +87,15 @@ fun ProfileHeaderCard(
                 Spacer(Modifier.width(14.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
-                    // Badge superior de rol
+                    // Badge superior de rol con primaryContainer y onPrimaryContainer
                     Surface(
                         shape  = RoundedCornerShape(4.dp),
-                        color  = AquaNavy,
-                        border = BorderStroke(1.dp, AquaOrange)
+                        color  = MaterialTheme.colorScheme.primaryContainer,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
                     ) {
                         Text(
                             text       = user.role.displayName().uppercase(),
-                            color      = AquaOrange,
+                            color      = MaterialTheme.colorScheme.onPrimaryContainer,
                             style      = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             modifier   = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -112,7 +108,7 @@ fun ProfileHeaderCard(
                         text       = user.name,
                         style      = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color      = AquaOnDark
+                        color      = MaterialTheme.colorScheme.onSurface
                     )
 
                     Text(
@@ -124,22 +120,23 @@ fun ProfileHeaderCard(
                     Text(
                         text  = simulatedCenter,
                         style = MaterialTheme.typography.bodySmall,
-                        color = AquaOrange
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
 
             Spacer(Modifier.height(14.dp))
 
-            // Botón Outlined rojo para cerrar sesión
+            // Botón Outlined con error para cerrar sesión (alto contraste en ambos modos)
             OutlinedButton(
                 onClick  = onLogout,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(40.dp),
                 shape    = RoundedCornerShape(8.dp),
-                border   = BorderStroke(1.dp, AquaDanger),
-                colors   = ButtonDefaults.outlinedButtonColors(contentColor = AquaDanger)
+                border   = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                colors   = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
             ) {
                 Icon(
                     imageVector        = Icons.Default.Settings,

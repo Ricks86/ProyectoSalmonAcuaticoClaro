@@ -1,5 +1,6 @@
 package com.example.aquacheck.view.screens
 
+import android.app.Activity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,8 +22,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
@@ -40,12 +43,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,24 +59,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import com.example.aquacheck.model.local.entities.User
 import com.example.aquacheck.model.local.entities.UserRole
 import com.example.aquacheck.model.local.entities.displayName
-import com.example.aquacheck.ui.theme.AquaBackground
 import com.example.aquacheck.ui.theme.AquaCheckTheme
-import com.example.aquacheck.ui.theme.AquaNavy
-import com.example.aquacheck.ui.theme.AquaOnDark
-import com.example.aquacheck.ui.theme.AquaOnDarkSecondary
-import com.example.aquacheck.ui.theme.AquaOrange
-import com.example.aquacheck.ui.theme.AquaSuccess
-import com.example.aquacheck.ui.theme.AquaSurface
-import com.example.aquacheck.ui.theme.AquaSurfaceVariant
+import com.example.aquacheck.ui.theme.aquaColors
+import com.example.aquacheck.ui.theme.aquaTextFieldColors
 import com.example.aquacheck.viewmodel.AuthViewModel
 
 /**
@@ -87,20 +86,26 @@ import com.example.aquacheck.viewmodel.AuthViewModel
  *
  * @param authViewModel ViewModel compartido que gestiona la autenticación y el usuario activo.
  * @param onLoginSuccess Callback de navegación ejecutado cuando la sesión se inicia con éxito.
+ * @param isDarkTheme Estado del tema actual (`true` para Modo Bodega / oscuro, `false` para Modo Sol / claro).
+ * @param onToggleTheme Callback invocado al pulsar el botón conmutador de tema.
  */
 @Composable
 fun LoginScreen(
     authViewModel: AuthViewModel,
-    onLoginSuccess: () -> Unit
+    onLoginSuccess: () -> Unit,
+    isDarkTheme: Boolean = true,
+    onToggleTheme: () -> Unit = {}
 ) {
     val users by authViewModel.users.collectAsState()
 
     LoginContent(
-        users = users,
-        onUserSelect = { user ->
+        users         = users,
+        onUserSelect  = { user ->
             authViewModel.login(user)
             onLoginSuccess()
-        }
+        },
+        isDarkTheme   = isDarkTheme,
+        onToggleTheme = onToggleTheme
     )
 }
 
@@ -109,7 +114,8 @@ fun LoginScreen(
  *
  * Estructura de diseño:
  * - **Barra superior con margen de sistema (topBar)**: Evita superposiciones con la barra de estado de Android
- *   (reloj, batería y notch) mediante [statusBarsPadding]. Aloja el selector interactivo "Roles de Prueba".
+ *   (reloj, batería y notch) mediante [statusBarsPadding]. Aloja el selector interactivo "Roles de Prueba" y
+ *   el conmutador de Modo Sol ☀️ / Modo Bodega 🌙.
  * - **Encabezado Corporativo**: Logo tipográfico "AquaCheck", subtítulo de seguridad y badge de servidor activo.
  * - **Panel de Formulario (Fachada)**: Tarjeta con títulos de bienvenida, campos estilizados para correo/identificador,
  *   contraseña enmascarada, opción de recordar sesión, botón principal CTA naranja y acceso directo a roles de prueba.
@@ -117,19 +123,34 @@ fun LoginScreen(
  *
  * @param users Lista de usuarios simulados disponibles en el sistema.
  * @param onUserSelect Callback invocado para autenticar al usuario seleccionado.
+ * @param isDarkTheme Estado del tema actual.
+ * @param onToggleTheme Callback para alternar entre Modo Sol y Modo Bodega.
  */
 @Composable
 fun LoginContent(
     users: List<User>,
-    onUserSelect: (User) -> Unit
+    onUserSelect: (User) -> Unit,
+    isDarkTheme: Boolean = true,
+    onToggleTheme: () -> Unit = {}
 ) {
     var identifier by rememberSaveable { mutableStateOf("jefe.centro@aquachile.cl") }
     var password by rememberSaveable { mutableStateOf("••••••••••••") }
     var rememberDevice by rememberSaveable { mutableStateOf(true) }
     var showTestMenu by remember { mutableStateOf(false) }
 
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? Activity)?.window ?: return@SideEffect
+            // En LoginScreen con fondo claro (#EDF4FC), los íconos de la barra de estado
+            // deben ser oscuros para contrastar nítidamente (isAppearanceLightStatusBars = true).
+            // En modo oscuro (#050B15), deben ser claros (isAppearanceLightStatusBars = false).
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !isDarkTheme
+        }
+    }
+
     Scaffold(
-        containerColor = AquaBackground,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             // ─── Barra superior con protección de insets de sistema ───────────────
             Row(
@@ -140,81 +161,92 @@ fun LoginContent(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Conmutador interactivo Modo Sol / Modo Bodega
+                IconButton(onClick = onToggleTheme) {
+                    Icon(
+                        imageVector        = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                        contentDescription = if (isDarkTheme) "Cambiar a Modo Sol" else "Cambiar a Modo Bodega",
+                        tint               = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
                 Box {
                     // Píldora interactiva para selector de roles de prueba
                     Surface(
                         onClick = { showTestMenu = true },
-                        shape = RoundedCornerShape(20.dp),
-                        color = AquaSurfaceVariant,
-                        border = BorderStroke(1.dp, AquaNavy)
+                        shape   = RoundedCornerShape(20.dp),
+                        color   = MaterialTheme.colorScheme.surfaceVariant,
+                        border  = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Settings,
+                                imageVector        = Icons.Default.Settings,
                                 contentDescription = "Menú de pruebas para roles simulados",
-                                tint = AquaOrange,
-                                modifier = Modifier.size(16.dp)
+                                tint               = MaterialTheme.colorScheme.primary,
+                                modifier           = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Roles de Prueba",
-                                style = MaterialTheme.typography.labelMedium,
+                                text       = "Roles de Prueba",
+                                style      = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = AquaOnDark
+                                color      = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Icon(
-                                imageVector = Icons.Default.KeyboardArrowDown,
+                                imageVector        = Icons.Default.KeyboardArrowDown,
                                 contentDescription = null,
-                                tint = AquaOrange,
-                                modifier = Modifier.size(16.dp)
+                                tint               = MaterialTheme.colorScheme.primary,
+                                modifier           = Modifier.size(16.dp)
                             )
                         }
                     }
 
                     // DropdownMenu anclado a la píldora superior
                     DropdownMenu(
-                        expanded = showTestMenu,
+                        expanded         = showTestMenu,
                         onDismissRequest = { showTestMenu = false },
-                        modifier = Modifier
-                            .background(AquaSurface)
-                            .border(BorderStroke(1.dp, AquaNavy), RoundedCornerShape(8.dp))
+                        modifier         = Modifier
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), RoundedCornerShape(8.dp))
                     ) {
                         Text(
-                            text = "Seleccionar Rol de Buceo (MVP)",
-                            style = MaterialTheme.typography.labelMedium,
+                            text       = "Seleccionar Rol de Buceo (MVP)",
+                            style      = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = AquaOrange,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            color      = MaterialTheme.colorScheme.primary,
+                            modifier   = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                         )
-                        HorizontalDivider(color = AquaNavy)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 
                         users.forEach { user ->
                             DropdownMenuItem(
                                 text = {
                                     Column {
                                         Text(
-                                            text = user.name,
-                                            style = MaterialTheme.typography.bodyMedium,
+                                            text       = user.name,
+                                            style      = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = AquaOnDark
+                                            color      = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text = user.role.displayName(),
+                                            text  = user.role.displayName(),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = AquaOrange
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                 },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.Default.Person,
+                                        imageVector        = Icons.Default.Person,
                                         contentDescription = null,
-                                        tint = AquaOrange,
-                                        modifier = Modifier.size(20.dp)
+                                        tint               = MaterialTheme.colorScheme.primary,
+                                        modifier           = Modifier.size(20.dp)
                                     )
                                 },
                                 onClick = {
@@ -240,7 +272,7 @@ fun LoginContent(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth()
+                modifier            = Modifier.fillMaxWidth()
             ) {
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -251,10 +283,11 @@ fun LoginContent(
 
                 // 2. Tarjeta Contenedora del Formulario de Acceso
                 OutlinedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, AquaNavy),
-                    colors = CardDefaults.outlinedCardColors(containerColor = AquaSurface)
+                    modifier  = Modifier.fillMaxWidth(),
+                    shape     = RoundedCornerShape(16.dp),
+                    border    = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    elevation = CardDefaults.outlinedCardElevation(defaultElevation = 2.dp),
+                    colors    = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(
                         modifier = Modifier
@@ -263,77 +296,59 @@ fun LoginContent(
                     ) {
                         // Textos de Bienvenida
                         Text(
-                            text = "Control y Pre-Chequeo Cero Omisiones",
-                            style = MaterialTheme.typography.titleMedium,
+                            text       = "Control y Pre-Chequeo Cero Omisiones",
+                            style      = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = AquaOnDark
+                            color      = MaterialTheme.colorScheme.onSurface
                         )
 
                         Spacer(modifier = Modifier.height(6.dp))
 
                         Text(
-                            text = "Sistema Digital de Buceo Seguro Acuícola. Ingrese sus credenciales operativas.",
+                            text  = "Sistema Digital de Buceo Seguro Acuícola. Ingrese sus credenciales operativas.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = AquaOnDarkSecondary
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
                         Spacer(modifier = Modifier.height(24.dp))
 
+                        val inputColors = aquaTextFieldColors()
+
                         // Campo 1: Identificador Operativo
                         OutlinedTextField(
-                            value = identifier,
+                            value         = identifier,
                             onValueChange = { identifier = it },
-                            label = { Text("Correo Electrónico / Identificador Operativo") },
-                            singleLine = true,
-                            leadingIcon = {
+                            label         = { Text("Correo Electrónico / Identificador Operativo") },
+                            singleLine    = true,
+                            leadingIcon   = {
                                 Icon(
-                                    imageVector = Icons.Default.Email,
+                                    imageVector        = Icons.Default.Email,
                                     contentDescription = null,
-                                    tint = AquaOrange
+                                    tint               = MaterialTheme.colorScheme.primary
                                 )
                             },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = AquaOrange,
-                                unfocusedBorderColor = AquaNavy,
-                                focusedLabelColor = AquaOrange,
-                                unfocusedLabelColor = AquaOnDarkSecondary,
-                                focusedTextColor = AquaOnDark,
-                                unfocusedTextColor = AquaOnDark,
-                                cursorColor = AquaOrange,
-                                focusedContainerColor = AquaSurfaceVariant.copy(alpha = 0.5f),
-                                unfocusedContainerColor = AquaSurfaceVariant.copy(alpha = 0.3f)
-                            )
+                            modifier      = Modifier.fillMaxWidth(),
+                            colors        = inputColors
                         )
 
                         Spacer(modifier = Modifier.height(16.dp))
 
                         // Campo 2: Contraseña de Acceso con ofuscación
                         OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
-                            label = { Text("Contraseña de Acceso") },
-                            singleLine = true,
+                            value                = password,
+                            onValueChange        = { password = it },
+                            label                = { Text("Contraseña de Acceso") },
+                            singleLine           = true,
                             visualTransformation = PasswordVisualTransformation(),
-                            leadingIcon = {
+                            leadingIcon          = {
                                 Icon(
-                                    imageVector = Icons.Default.Lock,
+                                    imageVector        = Icons.Default.Lock,
                                     contentDescription = null,
-                                    tint = AquaOrange
+                                    tint               = MaterialTheme.colorScheme.primary
                                 )
                             },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = AquaOrange,
-                                unfocusedBorderColor = AquaNavy,
-                                focusedLabelColor = AquaOrange,
-                                unfocusedLabelColor = AquaOnDarkSecondary,
-                                focusedTextColor = AquaOnDark,
-                                unfocusedTextColor = AquaOnDark,
-                                cursorColor = AquaOrange,
-                                focusedContainerColor = AquaSurfaceVariant.copy(alpha = 0.5f),
-                                unfocusedContainerColor = AquaSurfaceVariant.copy(alpha = 0.3f)
-                            )
+                            modifier             = Modifier.fillMaxWidth(),
+                            colors               = inputColors
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -341,22 +356,22 @@ fun LoginContent(
                         // Checkbox: Recordar sesión en este dispositivo
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier          = Modifier.fillMaxWidth()
                         ) {
                             Checkbox(
-                                checked = rememberDevice,
+                                checked         = rememberDevice,
                                 onCheckedChange = { rememberDevice = it },
-                                colors = CheckboxDefaults.colors(
-                                    checkedColor = AquaOrange,
-                                    uncheckedColor = AquaNavy,
-                                    checkmarkColor = Color.Black
+                                colors          = CheckboxDefaults.colors(
+                                    checkedColor   = MaterialTheme.colorScheme.primary,
+                                    uncheckedColor = MaterialTheme.colorScheme.outline,
+                                    checkmarkColor = MaterialTheme.colorScheme.onPrimary
                                 )
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Recordar sesión en este dispositivo",
+                                text  = "Recordar sesión en este dispositivo",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = AquaOnDarkSecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
@@ -365,7 +380,6 @@ fun LoginContent(
                         // Botón Principal de Inicio de Sesión (CTA Grande Naranja)
                         Button(
                             onClick = {
-                                // Selección por defecto del rol "Jefe de Centro" para agilizar el MVP
                                 val defaultUser = users.find { it.role == UserRole.JEFE_DE_CENTRO }
                                     ?: users.firstOrNull()
                                 if (defaultUser != null) {
@@ -375,16 +389,17 @@ fun LoginContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = AquaOrange
+                            shape    = RoundedCornerShape(10.dp),
+                            colors   = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor   = MaterialTheme.colorScheme.onPrimary
                             )
                         ) {
                             Text(
-                                text = "Iniciar Sesión en AquaCheck",
-                                style = MaterialTheme.typography.titleSmall,
+                                text       = "Iniciar Sesión en AquaCheck",
+                                style      = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color.Black
+                                color      = MaterialTheme.colorScheme.onPrimary
                             )
                         }
 
@@ -392,20 +407,20 @@ fun LoginContent(
 
                         // Acceso secundario directo dentro del formulario para cambiar de rol
                         TextButton(
-                            onClick = { showTestMenu = true },
+                            onClick  = { showTestMenu = true },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Person,
+                                imageVector        = Icons.Default.Person,
                                 contentDescription = null,
-                                tint = AquaOrange,
-                                modifier = Modifier.size(16.dp)
+                                tint               = MaterialTheme.colorScheme.primary,
+                                modifier           = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Cambiar a otro rol simulado (Buzo, Supervisor...)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AquaOrange,
+                                text       = "Cambiar a otro rol simulado (Buzo, Supervisor...)",
+                                style      = MaterialTheme.typography.bodySmall,
+                                color      = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -416,14 +431,14 @@ fun LoginContent(
             // 3. Pie de Página (Footer con Compliance Legal)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
+                modifier            = Modifier
                     .fillMaxWidth()
                     .padding(top = 28.dp, bottom = 8.dp)
             ) {
                 Text(
-                    text = "AquaCheck © 2026 - Cumplimiento Normativo Directemar",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AquaOnDarkSecondary.copy(alpha = 0.7f),
+                    text      = "AquaCheck © 2026 - Cumplimiento Normativo Directemar",
+                    style     = MaterialTheme.typography.labelSmall,
+                    color     = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
             }
@@ -440,14 +455,14 @@ fun LoginContent(
 fun CorporateHeader() {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.fillMaxWidth()
+        modifier            = Modifier.fillMaxWidth()
     ) {
         // Título de la marca en alta visibilidad
         Text(
-            text = "AquaCheck",
-            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 38.sp),
-            fontWeight = FontWeight.ExtraBold,
-            color = AquaOrange,
+            text          = "AquaCheck",
+            style         = MaterialTheme.typography.headlineLarge.copy(fontSize = 38.sp),
+            fontWeight    = FontWeight.ExtraBold,
+            color         = MaterialTheme.colorScheme.primary,
             letterSpacing = 1.sp
         )
 
@@ -455,10 +470,10 @@ fun CorporateHeader() {
 
         // Subtítulo técnico industrial
         Text(
-            text = "BUCEO SEGURO ACUÍCOLA",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
-            color = AquaOnDark,
+            text          = "BUCEO SEGURO ACUÍCOLA",
+            style         = MaterialTheme.typography.labelLarge,
+            fontWeight    = FontWeight.Bold,
+            color         = MaterialTheme.colorScheme.onSurface,
             letterSpacing = 2.5.sp
         )
 
@@ -467,23 +482,23 @@ fun CorporateHeader() {
         // Indicador de estado de conexión segura simulado (Badge de estado operativo)
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
+            modifier          = Modifier
                 .clip(RoundedCornerShape(20.dp))
-                .background(AquaNavy.copy(alpha = 0.35f))
-                .border(BorderStroke(1.dp, AquaNavy), RoundedCornerShape(20.dp))
+                .background(MaterialTheme.aquaColors.successContainer)
+                .border(BorderStroke(1.dp, MaterialTheme.aquaColors.success), RoundedCornerShape(20.dp))
                 .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             Box(
                 modifier = Modifier
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(AquaSuccess)
+                    .background(MaterialTheme.aquaColors.success)
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Servidor Seguro Operativo v1.2-MVP",
-                style = MaterialTheme.typography.labelSmall,
-                color = AquaOnDarkSecondary,
+                text       = "Servidor Seguro Operativo v1.2-MVP",
+                style      = MaterialTheme.typography.labelSmall,
+                color      = MaterialTheme.aquaColors.onSuccessContainer,
                 fontWeight = FontWeight.Medium
             )
         }
@@ -498,14 +513,11 @@ fun LoginContentPreview() {
     AquaCheckTheme {
         LoginContent(
             users = listOf(
-                User(1, "Carlos Mendoza", UserRole.BUZO),
-                User(2, "María González", UserRole.SUPERVISOR),
-                User(3, "Ana Castillo",   UserRole.PREVENCIONISTA),
-                User(4, "Roberto Silva",  UserRole.JEFE_DE_CENTRO),
-                User(5, "David Paredes",  UserRole.BUZO_DE_EMERGENCIA)
+                User(1, "Pedro Pablo Gómez", UserRole.BUZO),
+                User(2, "Carlos Mendoza", UserRole.SUPERVISOR),
+                User(4, "Ignacio Silva", UserRole.JEFE_DE_CENTRO)
             ),
             onUserSelect = {}
         )
     }
 }
-
