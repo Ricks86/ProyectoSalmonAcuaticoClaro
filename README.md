@@ -1,13 +1,3 @@
-# AquaCheck Buceo
-
-## Descripción del Proyecto
-AquaCheck Buceo es una aplicación móvil nativa diseñada para la empresa AquaChile con el propósito de digitalizar el sistema de pre y post-chequeo de seguridad de los buzos en los centros de engorde. Actualmente, este proceso se realiza de forma manual y visual mediante documentos físicos, lo que genera retrasos, omisiones y errores humanos. La aplicación busca automatizar estas inspecciones, generar una trazabilidad digital de fácil acceso y optimizar los tiempos de verificación operativa.
-
-## Equipo de Desarrollo
-* **Equipo:** CriticalCode 4
-* **Sección:** 002D
-* **Integrantes:** Juan Fernández 
-
 # 🤿 AquaCheck Buceo — Sistema Digital de Seguridad y Trazabilidad Submarina
 
 [![Android](https://img.shields.io/badge/Platform-Android-3DDC84.svg?style=flat&logo=android)](https://www.android.com/)
