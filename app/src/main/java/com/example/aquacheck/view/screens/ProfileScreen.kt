@@ -2,7 +2,6 @@ package com.example.aquacheck.view.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,16 +20,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -43,48 +38,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.aquacheck.model.local.entities.ProfileCategory
 import com.example.aquacheck.model.local.entities.User
 import com.example.aquacheck.model.local.entities.UserRole
-import com.example.aquacheck.model.local.entities.displayName
+import com.example.aquacheck.model.local.entities.isDiver
+import com.example.aquacheck.model.repository.AquaCheckRepository
 import com.example.aquacheck.ui.theme.AquaCheckTheme
-import com.example.aquacheck.view.components.ProfileHeaderCard
-import com.example.aquacheck.ui.theme.AquaDanger
-import com.example.aquacheck.ui.theme.AquaNavy
-import com.example.aquacheck.ui.theme.AquaOnDark
-import com.example.aquacheck.ui.theme.AquaOrange
-import com.example.aquacheck.ui.theme.AquaSuccess
-import com.example.aquacheck.ui.theme.AquaSurface
-import com.example.aquacheck.ui.theme.AquaSurfaceVariant
-import com.example.aquacheck.ui.theme.AquaWarning
+import com.example.aquacheck.ui.theme.aquaColors
 import com.example.aquacheck.view.components.AquaMetricCard
+import com.example.aquacheck.view.components.ProfileHeaderCard
 import com.example.aquacheck.viewmodel.ProfileViewModel
 
-// ─── Pantalla Perfil Principal (Stateful) ─────────────────────────────────────
-
 /**
- * Pantalla de Perfil de Usuario con adaptación dinámica según rol (Sprint 6).
+ * Pantalla de Perfil de Usuario de AquaCheck.
  *
- * Se monta directamente en el NavHost general y recibe los [paddingValues] provistos
- * por el Scaffold principal de la aplicación, garantizando que el contenido respete
- * tanto la barra superior (TopAppBar) como la barra inferior (NavigationBar) y el menú lateral.
+ * Presenta dos variantes de interfaz según el rol del usuario (RBAC):
+ * - Perfil Operativo (Buzo): Matrícula Armada, vigencia médica hiperbárica,
+ *   nivel de buzo acreditado y auto-declaración diaria de estado físico.
+ * - Perfil Administrativo (Jefe de Centro, Prevencionista, Supervisor):
+ *   Resumen de actividad operativa y auditorías de seguridad.
  *
- * Agrupa la visualización en dos variantes:
- * - [OperativeProfileContent]: Para Buzo Profesional, Buzo de Emergencia y Supervisor de Buceo
- *   (acreditaciones DIRECTEMAR, bitácora de inmersiones, examen hiperbárico y estado físico).
- * - [AdminProfileContent]: Para Jefe de Centro y Prevencionista de Riesgos
- *   (datos de contacto, indicadores de auditoría en plataforma y acciones de administración).
- *
- * @param loggedInUser Usuario con sesión activa.
- * @param onLogout Callback que realiza el cierre de sesión y redirección.
- * @param paddingValues Insets entregados por el Scaffold contenedor en [AppNavigation].
+ * @param repository Repositorio de datos para instanciar [ProfileViewModel].
+ * @param loggedInUser Usuario autenticado actualmente.
+ * @param paddingValues Márgenes proporcionados por el Scaffold global.
+ * @param onLogout Callback para cerrar la sesión y regresar a la pantalla de Login.
  */
 @Composable
 fun ProfileScreen(
@@ -92,20 +73,19 @@ fun ProfileScreen(
     onLogout     : () -> Unit,
     paddingValues: PaddingValues = PaddingValues()
 ) {
-    val viewModel: ProfileViewModel = viewModel(
+    val profileViewModel: ProfileViewModel = viewModel(
         factory = ProfileViewModel.Factory(loggedInUser, onLogout)
     )
 
-    val saveSuccess            by viewModel.saveSuccess.collectAsState()
-    val selectedDiverLevel     by viewModel.selectedDiverLevel.collectAsState()
-    val selectedPhysicalStatus by viewModel.selectedPhysicalStatus.collectAsState()
+    val saveSuccess            by profileViewModel.saveSuccess.collectAsState()
+    val selectedDiverLevel     by profileViewModel.selectedDiverLevel.collectAsState()
+    val selectedPhysicalStatus by profileViewModel.selectedPhysicalStatus.collectAsState()
     val snackbarHostState      = remember { SnackbarHostState() }
 
-    // Notificación flotante de confirmación tras registrar cambios
     LaunchedEffect(saveSuccess) {
         if (saveSuccess) {
             snackbarHostState.showSnackbar("Datos y declaraciones guardados correctamente")
-            viewModel.onSaveHandled()
+            profileViewModel.onSaveHandled()
         }
     }
 
@@ -114,41 +94,36 @@ fun ProfileScreen(
             .fillMaxSize()
             .padding(paddingValues)
     ) {
-        when (viewModel.profileCategory) {
-            ProfileCategory.OPERATIVE -> {
-                OperativeProfileContent(
-                    user                   = viewModel.loggedInUser,
-                    simulatedEmail         = viewModel.simulatedEmail,
-                    simulatedCenter        = viewModel.simulatedCenter,
-                    maritimeRegistration   = viewModel.maritimeRegistration,
-                    hyperbaricExamValidity = viewModel.hyperbaricExamValidity,
-                    totalLoggedDives       = viewModel.totalLoggedDives,
-                    diverLevels            = viewModel.diverLevels,
-                    selectedDiverLevel     = selectedDiverLevel,
-                    onSelectDiverLevel     = viewModel::selectDiverLevel,
-                    contractStatus         = viewModel.contractStatus,
-                    physicalStatusOptions  = viewModel.physicalStatusOptions,
-                    selectedPhysicalStatus = selectedPhysicalStatus,
-                    onSelectPhysicalStatus = viewModel::selectPhysicalStatus,
-                    onSave                 = viewModel::saveProfile,
-                    onLogout               = viewModel::logout
-                )
-            }
-            ProfileCategory.ADMINISTRATIVE -> {
-                AdminProfileContent(
-                    user                     = viewModel.loggedInUser,
-                    simulatedEmail           = viewModel.simulatedEmail,
-                    simulatedCenter          = viewModel.simulatedCenter,
-                    completedChecklistsCount = viewModel.completedChecklistsCount,
-                    activePlansCount         = viewModel.activePlansCount,
-                    approvalRate             = viewModel.approvalRate,
-                    onSave                   = viewModel::saveProfile,
-                    onLogout                 = viewModel::logout
-                )
-            }
+        if (loggedInUser.role.isDiver()) {
+            DiverProfileContent(
+                user                   = loggedInUser,
+                simulatedEmail         = profileViewModel.simulatedEmail,
+                simulatedCenter        = profileViewModel.simulatedCenter,
+                maritimeRegistration   = profileViewModel.maritimeRegistration,
+                contractStatus         = profileViewModel.contractStatus,
+                totalLoggedDives       = profileViewModel.totalLoggedDives,
+                diverLevels            = profileViewModel.diverLevels,
+                selectedDiverLevel     = selectedDiverLevel,
+                physicalStatusOptions  = profileViewModel.physicalStatusOptions,
+                selectedPhysicalStatus = selectedPhysicalStatus,
+                onSelectDiverLevel     = { profileViewModel.selectDiverLevel(it) },
+                onSelectPhysicalStatus = { profileViewModel.selectPhysicalStatus(it) },
+                onSave                 = { profileViewModel.saveProfile() },
+                onLogout               = onLogout
+            )
+        } else {
+            AdminProfileContent(
+                user                     = loggedInUser,
+                simulatedEmail           = profileViewModel.simulatedEmail,
+                simulatedCenter          = profileViewModel.simulatedCenter,
+                completedChecklistsCount = profileViewModel.completedChecklistsCount,
+                activePlansCount         = profileViewModel.activePlansCount,
+                approvalRate             = profileViewModel.approvalRate,
+                onSave                   = { profileViewModel.saveProfile() },
+                onLogout                 = onLogout
+            )
         }
 
-        // Host para mensajes de estado emergentes
         SnackbarHost(
             hostState = snackbarHostState,
             modifier  = Modifier.align(Alignment.BottomCenter)
@@ -156,38 +131,34 @@ fun ProfileScreen(
     }
 }
 
-// ─── Perfil Operativo: Buzos y Supervisores ───────────────────────────────────
+// ─── Perfil Operativo: Buzos Comerciales / Acuícolas ──────────────────────────
 
 /**
- * Vista de perfil para roles técnicos y de faena subacuática (Buzos y Supervisores).
- *
- * Muestra credenciales marítimas exigidas en faenas acuícolas bajo regulación DIRECTEMAR,
- * nivel técnico de inmersión, bitácora y auto-declaración de aptitud física previa.
+ * Vista de perfil para el rol operativo de Buzo.
  */
 @Composable
-fun OperativeProfileContent(
+fun DiverProfileContent(
     user                  : User,
     simulatedEmail        : String,
     simulatedCenter       : String,
     maritimeRegistration  : String,
-    hyperbaricExamValidity: String,
+    contractStatus        : String,
     totalLoggedDives      : Int,
     diverLevels           : List<String>,
     selectedDiverLevel    : String,
-    onSelectDiverLevel    : (String) -> Unit,
-    contractStatus        : String,
     physicalStatusOptions : List<String>,
     selectedPhysicalStatus: String,
+    onSelectDiverLevel    : (String) -> Unit,
     onSelectPhysicalStatus: (String) -> Unit,
     onSave                : () -> Unit,
     onLogout              : () -> Unit
 ) {
     LazyColumn(
-        modifier       = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+        modifier            = Modifier.fillMaxSize(),
+        contentPadding      = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ── 1. Encabezado de Identidad y Cierre de Sesión (Componente Reutilizable) ──
+        // ── 1. Encabezado de Identidad y Cierre de Sesión ────────────────────
         item {
             ProfileHeaderCard(
                 user            = user,
@@ -207,21 +178,21 @@ fun OperativeProfileContent(
                     title      = "Matrícula Armada",
                     value      = maritimeRegistration,
                     subtitle   = "DIRECTEMAR",
-                    valueColor = AquaOrange,
+                    valueColor = MaterialTheme.colorScheme.primary,
                     modifier   = Modifier.weight(1.1f)
                 )
                 AquaMetricCard(
                     title      = "Examen Hiperbárico",
                     value      = "Vigente\n2027-01-20",
                     subtitle   = "Apto Inmersión",
-                    valueColor = AquaSuccess,
+                    valueColor = MaterialTheme.aquaColors.success,
                     modifier   = Modifier.weight(1f)
                 )
                 AquaMetricCard(
                     title      = "Total Inmersiones",
                     value      = "$totalLoggedDives",
                     subtitle   = "Registradas",
-                    valueColor = AquaOnDark,
+                    valueColor = MaterialTheme.colorScheme.onSurface,
                     modifier   = Modifier.weight(0.9f)
                 )
             }
@@ -232,15 +203,15 @@ fun OperativeProfileContent(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape    = RoundedCornerShape(12.dp),
-                colors   = CardDefaults.cardColors(containerColor = AquaSurface),
-                border   = BorderStroke(1.dp, AquaNavy)
+                colors   = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border   = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text       = "Nivel de Buzo Acreditado",
                         style      = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color      = AquaOrange
+                        color      = MaterialTheme.colorScheme.primary
                     )
                     Text(
                         text  = "Categoría técnica certificada ante la Autoridad Marítima (D.S. N° 752)",
@@ -256,20 +227,24 @@ fun OperativeProfileContent(
                     ) {
                         diverLevels.forEach { level ->
                             val isSelected = selectedDiverLevel == level
+                            val chipBg = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                            val chipBorder = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                            val chipTextColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable { onSelectDiverLevel(level) },
                                 shape    = RoundedCornerShape(8.dp),
-                                color    = if (isSelected) AquaOrange else AquaNavy,
-                                border   = BorderStroke(1.dp, if (isSelected) AquaOrange else AquaSurfaceVariant)
+                                color    = chipBg,
+                                border   = BorderStroke(1.dp, chipBorder)
                             ) {
                                 Text(
                                     text       = level,
                                     style      = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                                    color      = if (isSelected) Color.Black else AquaOnDark,
+                                    color      = chipTextColor,
                                     textAlign  = TextAlign.Center,
                                     modifier   = Modifier.padding(vertical = 8.dp)
                                 )
@@ -285,15 +260,15 @@ fun OperativeProfileContent(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape    = RoundedCornerShape(12.dp),
-                colors   = CardDefaults.cardColors(containerColor = AquaSurface),
-                border   = BorderStroke(1.dp, AquaNavy)
+                colors   = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border   = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text       = "Estado de Contrato Laboral",
                         style      = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color      = AquaOnDark
+                        color      = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -301,20 +276,20 @@ fun OperativeProfileContent(
                             modifier = Modifier
                                 .size(10.dp)
                                 .clip(CircleShape)
-                                .background(AquaSuccess)
+                                .background(MaterialTheme.aquaColors.success)
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text       = contractStatus,
                             style      = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
-                            color      = AquaSuccess
+                            color      = MaterialTheme.aquaColors.success
                         )
                     }
                     Text(
-                        text  = "Mutualidad de Seguridad al día • Cobertura hiperbárica activa",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text     = "Mutualidad de Seguridad al día • Cobertura hiperbárica activa",
+                        style    = MaterialTheme.typography.bodySmall,
+                        color    = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp)
                     )
 
@@ -324,7 +299,7 @@ fun OperativeProfileContent(
                         text       = "Anotaciones del Día / Auto-Declaración de Estado Físico",
                         style      = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color      = AquaOrange
+                        color      = MaterialTheme.colorScheme.primary
                     )
                     Text(
                         text  = "Verificación diaria de aptitud física previa al descenso",
@@ -340,10 +315,22 @@ fun OperativeProfileContent(
                     ) {
                         physicalStatusOptions.forEach { status ->
                             val isSelected = selectedPhysicalStatus == status
-                            val (accentColor, labelText) = when (status) {
-                                "Óptimo"  -> Pair(AquaSuccess, "Óptimo")
-                                "Regular" -> Pair(AquaWarning, "Regular")
-                                else      -> Pair(AquaDanger,  "Enfermo")
+                            val (bg, fg, border) = when (status) {
+                                "Óptimo"  -> if (isSelected) {
+                                    Triple(MaterialTheme.aquaColors.successContainer, MaterialTheme.aquaColors.onSuccessContainer, MaterialTheme.aquaColors.success)
+                                } else {
+                                    Triple(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.outline)
+                                }
+                                "Regular" -> if (isSelected) {
+                                    Triple(MaterialTheme.aquaColors.warningContainer, MaterialTheme.aquaColors.onWarningContainer, MaterialTheme.aquaColors.warning)
+                                } else {
+                                    Triple(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.outline)
+                                }
+                                else      -> if (isSelected) {
+                                    Triple(MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer, MaterialTheme.colorScheme.error)
+                                } else {
+                                    Triple(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.outline)
+                                }
                             }
 
                             Surface(
@@ -352,14 +339,14 @@ fun OperativeProfileContent(
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable { onSelectPhysicalStatus(status) },
                                 shape    = RoundedCornerShape(8.dp),
-                                color    = if (isSelected) accentColor else AquaNavy,
-                                border   = BorderStroke(1.dp, accentColor)
+                                color    = bg,
+                                border   = BorderStroke(1.dp, border)
                             ) {
                                 Text(
-                                    text       = labelText,
+                                    text       = status,
                                     style      = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color      = if (isSelected) Color.Black else AquaOnDark,
+                                    color      = fg,
                                     textAlign  = TextAlign.Center,
                                     modifier   = Modifier.padding(vertical = 10.dp)
                                 )
@@ -375,12 +362,15 @@ fun OperativeProfileContent(
                             .fillMaxWidth()
                             .height(44.dp),
                         shape    = RoundedCornerShape(8.dp),
-                        colors   = ButtonDefaults.buttonColors(containerColor = AquaOrange)
+                        colors   = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor   = MaterialTheme.colorScheme.onPrimary
+                        )
                     ) {
                         Icon(
                             imageVector        = Icons.Default.Check,
                             contentDescription = null,
-                            tint               = Color.Black,
+                            tint               = MaterialTheme.colorScheme.onPrimary,
                             modifier           = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(8.dp))
@@ -388,7 +378,7 @@ fun OperativeProfileContent(
                             text       = "Guardar Declaración Diaria",
                             style      = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.ExtraBold,
-                            color      = Color.Black
+                            color      = MaterialTheme.colorScheme.onPrimary
                         )
                     }
                 }
@@ -401,9 +391,6 @@ fun OperativeProfileContent(
 
 /**
  * Vista de perfil para roles de jefatura y prevención de riesgos.
- *
- * Presenta formulario corporativo en modo solo lectura, estadísticas de control
- * en la plataforma AquaCheck y botón destacado de cierre de sesión.
  */
 @Composable
 fun AdminProfileContent(
@@ -421,7 +408,7 @@ fun AdminProfileContent(
         contentPadding      = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // ── 1. Encabezado de Identidad y Cierre de Sesión (Componente Reutilizable) ──
+        // ── 1. Encabezado de Identidad y Cierre de Sesión ────────────────────
         item {
             ProfileHeaderCard(
                 user            = user,
@@ -436,15 +423,15 @@ fun AdminProfileContent(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape    = RoundedCornerShape(12.dp),
-                colors   = CardDefaults.cardColors(containerColor = AquaSurface),
-                border   = BorderStroke(1.dp, AquaNavy)
+                colors   = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border   = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text       = "Actividad en Plataforma AquaCheck",
                         style      = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color      = AquaOnDark
+                        color      = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text  = "Resumen de gestión y supervisión en el centro",
@@ -461,19 +448,19 @@ fun AdminProfileContent(
                         AdminStatItem(
                             value    = "$completedChecklistsCount",
                             label    = "Chequeos\nrealizados",
-                            color    = AquaOrange,
+                            color    = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f)
                         )
                         AdminStatItem(
                             value    = "$activePlansCount",
                             label    = "Planes\nactivos",
-                            color    = AquaOnDark,
+                            color    = MaterialTheme.colorScheme.secondary,
                             modifier = Modifier.weight(1f)
                         )
                         AdminStatItem(
                             value    = approvalRate,
                             label    = "Tasa de\naprobación",
-                            color    = AquaSuccess,
+                            color    = MaterialTheme.aquaColors.success,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -489,12 +476,15 @@ fun AdminProfileContent(
                     .fillMaxWidth()
                     .height(48.dp),
                 shape    = RoundedCornerShape(10.dp),
-                colors   = ButtonDefaults.buttonColors(containerColor = AquaOrange)
+                colors   = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor   = MaterialTheme.colorScheme.onPrimary
+                )
             ) {
                 Icon(
                     imageVector        = Icons.Default.Check,
                     contentDescription = null,
-                    tint               = Color.Black,
+                    tint               = MaterialTheme.colorScheme.onPrimary,
                     modifier           = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(8.dp))
@@ -502,7 +492,7 @@ fun AdminProfileContent(
                     text       = "Guardar Cambios de Perfil",
                     style      = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.ExtraBold,
-                    color      = Color.Black
+                    color      = MaterialTheme.colorScheme.onPrimary
                 )
             }
         }
@@ -511,7 +501,6 @@ fun AdminProfileContent(
 
 // ─── Micro-Componentes Auxiliares ────────────────────────────────────────────
 
-
 /**
  * Indicador cuantitativo de actividad para el perfil administrativo.
  */
@@ -519,12 +508,12 @@ fun AdminProfileContent(
 fun AdminStatItem(
     value   : String,
     label   : String,
-    color   : Color,
+    color   : androidx.compose.ui.graphics.Color,
     modifier: Modifier = Modifier
 ) {
     Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier            = modifier
+        modifier            = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text       = value,
@@ -535,7 +524,7 @@ fun AdminStatItem(
         Spacer(Modifier.height(2.dp))
         Text(
             text      = label,
-            style     = MaterialTheme.typography.bodySmall,
+            style     = MaterialTheme.typography.labelSmall,
             color     = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
@@ -546,11 +535,23 @@ fun AdminStatItem(
 
 @Preview(showBackground = true)
 @Composable
-fun OperativeProfilePreview() {
+fun DiverProfilePreview() {
     AquaCheckTheme {
-        ProfileScreen(
-            loggedInUser = User(1, "Carlos Mendoza", UserRole.BUZO),
-            onLogout     = {}
+        DiverProfileContent(
+            user                   = User(1, "Pedro Pablo Gómez", UserRole.BUZO),
+            simulatedEmail         = "pedro.gomez@aquachile.cl",
+            simulatedCenter        = "Centro Huito",
+            maritimeRegistration   = "ARM-8942-B",
+            contractStatus         = "Contrato Indefinido",
+            totalLoggedDives       = 48,
+            diverLevels            = listOf("Básico", "Intermedio", "Comercial"),
+            selectedDiverLevel     = "Intermedio",
+            physicalStatusOptions  = listOf("Óptimo", "Regular", "Enfermo"),
+            selectedPhysicalStatus = "Óptimo",
+            onSelectDiverLevel     = {},
+            onSelectPhysicalStatus = {},
+            onSave                 = {},
+            onLogout               = {}
         )
     }
 }
@@ -559,10 +560,15 @@ fun OperativeProfilePreview() {
 @Composable
 fun AdminProfilePreview() {
     AquaCheckTheme {
-        ProfileScreen(
-            loggedInUser = User(4, "Roberto Silva", UserRole.JEFE_DE_CENTRO),
-            onLogout     = {}
+        AdminProfileContent(
+            user                     = User(4, "Ignacio Silva", UserRole.JEFE_DE_CENTRO),
+            simulatedEmail           = "ignacio.silva@aquachile.cl",
+            simulatedCenter          = "Centro Huito",
+            completedChecklistsCount = 28,
+            activePlansCount         = 3,
+            approvalRate             = "98.5%",
+            onSave                   = {},
+            onLogout                 = {}
         )
     }
 }
-

@@ -18,9 +18,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.aquacheck.ui.theme.AquaNavy
-import com.example.aquacheck.ui.theme.AquaOrange
-import com.example.aquacheck.ui.theme.AquaSurface
 
 /**
  * Tarjeta estándar de métrica o KPI reutilizable en todo el proyecto AquaCheck.
@@ -32,7 +29,7 @@ import com.example.aquacheck.ui.theme.AquaSurface
  * @param title Etiqueta o título superior del indicador (ej. "Temp. Agua", "Matrícula Armada").
  * @param value Valor principal destacado (ej. "9.5°C", "DIRECTEMAR", "Al día").
  * @param subtitle Subtexto descriptivo opcional en tipografía reducida (ej. "DIRECTEMAR", "Registrado").
- * @param valueColor Color semántico para destacar el valor (por defecto [AquaOrange]).
+ * @param valueColor Color semántico para destacar el valor (por defecto `MaterialTheme.colorScheme.primary`).
  * @param modifier Modificador de Compose para soportar pesos (`weight(1f)`) en filas y grids.
  */
 @Composable
@@ -40,14 +37,15 @@ fun AquaMetricCard(
     title     : String,
     value     : String,
     subtitle  : String? = null,
-    valueColor: Color = AquaOrange,
+    valueColor: Color = MaterialTheme.colorScheme.primary,
     modifier  : Modifier = Modifier
 ) {
     Card(
-        modifier = modifier,
-        shape    = RoundedCornerShape(10.dp),
-        colors   = CardDefaults.cardColors(containerColor = AquaSurface),
-        border   = BorderStroke(1.dp, AquaNavy)
+        modifier  = modifier,
+        shape     = RoundedCornerShape(10.dp),
+        colors    = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border    = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(
             modifier            = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),

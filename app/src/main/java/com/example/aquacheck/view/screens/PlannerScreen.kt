@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -48,8 +50,6 @@ import com.example.aquacheck.model.local.entities.Template
 import com.example.aquacheck.model.local.entities.User
 import com.example.aquacheck.model.repository.AquaCheckRepository
 import com.example.aquacheck.ui.theme.AquaCheckTheme
-import com.example.aquacheck.ui.theme.AquaNavy
-import com.example.aquacheck.ui.theme.AquaOrange
 import com.example.aquacheck.viewmodel.PlanFormState
 import com.example.aquacheck.viewmodel.PlannerViewModel
 import kotlinx.coroutines.launch
@@ -148,8 +148,9 @@ fun PlannerContent(
     onNavigateToChecklist: (planId: Int, type: ChecklistType) -> Unit
 ) {
     Scaffold(
-        modifier     = Modifier.padding(paddingValues),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        modifier            = Modifier.padding(paddingValues),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost        = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             // El FAB solo es relevante en la pestaña del formulario (tab 1).
             if (selectedTab == 1) {
@@ -157,36 +158,51 @@ fun PlannerContent(
                     onClick           = { onSavePlan(formState) },
                     icon              = { Icon(Icons.Default.Check, contentDescription = null) },
                     text              = { Text("Guardar Plan", fontWeight = FontWeight.Bold) },
-                    containerColor    = AquaOrange,
+                    containerColor    = MaterialTheme.colorScheme.primary,
                     contentColor      = MaterialTheme.colorScheme.onPrimary
                 )
             }
         }
     ) { innerPadding ->
-        Column(modifier = Modifier.padding(innerPadding)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = innerPadding.calculateBottomPadding())
+        ) {
 
-            // ── Barra de pestañas ─────────────────────────────────────────────
+            // ── Barra de pestañas integrada directamente bajo el TopAppBar (0.dp separación) ──
             SecondaryTabRow(
                 selectedTabIndex = selectedTab,
-                containerColor   = AquaNavy,
+                containerColor   = MaterialTheme.colorScheme.surface,
+                contentColor     = MaterialTheme.colorScheme.primary,
+                divider          = {
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color     = MaterialTheme.colorScheme.outlineVariant
+                    )
+                },
                 indicator        = {
                     TabRowDefaults.SecondaryIndicator(
                         modifier = Modifier.tabIndicatorOffset(selectedTab),
-                        color    = AquaOrange
+                        color    = MaterialTheme.colorScheme.primary
                     )
                 }
             ) {
                 Tab(
-                    selected = selectedTab == 0,
-                    onClick  = { onTabChange(0) },
-                    text     = { Text("Programadas") },
-                    icon     = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) }
+                    selected               = selectedTab == 0,
+                    onClick                = { onTabChange(0) },
+                    text                   = { Text("Programadas", fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Medium) },
+                    icon                   = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
+                    selectedContentColor   = MaterialTheme.colorScheme.primary,
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Tab(
-                    selected = selectedTab == 1,
-                    onClick  = { onTabChange(1) },
-                    text     = { Text("Nueva Inmersión") },
-                    icon     = { Icon(Icons.Default.Add, contentDescription = null) }
+                    selected               = selectedTab == 1,
+                    onClick                = { onTabChange(1) },
+                    text                   = { Text("Nueva Inmersión", fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Medium) },
+                    icon                   = { Icon(Icons.Default.Add, contentDescription = null) },
+                    selectedContentColor   = MaterialTheme.colorScheme.primary,
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 

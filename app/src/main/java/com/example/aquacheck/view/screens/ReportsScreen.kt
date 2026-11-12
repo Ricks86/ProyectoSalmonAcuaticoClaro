@@ -1,5 +1,6 @@
 package com.example.aquacheck.view.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,138 +14,107 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aquacheck.model.repository.AquaCheckRepository
 import com.example.aquacheck.ui.theme.AquaCheckTheme
-import com.example.aquacheck.ui.theme.AquaDanger
-import com.example.aquacheck.ui.theme.AquaNavy
-import com.example.aquacheck.ui.theme.AquaOrange
-import com.example.aquacheck.ui.theme.AquaSuccess
-import com.example.aquacheck.ui.theme.AquaSurface
-import com.example.aquacheck.ui.theme.AquaSurfaceVariant
-import com.example.aquacheck.ui.theme.AquaWarning
+import com.example.aquacheck.ui.theme.aquaColors
 import com.example.aquacheck.viewmodel.GlobalMetrics
 import com.example.aquacheck.viewmodel.RankedItem
 import com.example.aquacheck.viewmodel.ReportsViewModel
 
-// ─── Pantalla Informes (Stateful) ─────────────────────────────────────────────
-
 /**
- * Pantalla de Informes de Rendimiento de Seguridad.
+ * Pantalla de Informes de Rendimiento y Seguridad (Componente Stateful).
  *
- * Orientada principalmente al Jefe de Centro y al Prevencionista de Riesgos.
- * Carga las métricas desde [ReportsViewModel] y las renderiza en [ReportsContent].
+ * Presenta el análisis cuantitativo de los checklists completados:
+ * - Resumen global: respuestas Aprobadas, Rechazadas y con Observación en barras de progreso.
+ * - Top 3 fallas recurrentes: ítems más rechazados en la historia operativa.
+ * - Top 3 observaciones frecuentes: condiciones que requirieron atención especial.
  *
- * @param repository Repositorio de datos para el ViewModel.
+ * @param repository Repositorio central de datos inyectado desde la navegación.
+ * @param paddingValues Márgenes proporcionados por el Scaffold global.
  */
 @Composable
 fun ReportsScreen(
     repository   : AquaCheckRepository,
-    paddingValues: PaddingValues = PaddingValues()
+    paddingValues: PaddingValues,
+    modifier     : Modifier = Modifier
 ) {
-    val viewModel: ReportsViewModel = viewModel(
+    val reportsViewModel: ReportsViewModel = viewModel(
         factory = ReportsViewModel.Factory(repository)
     )
-    val metrics     by viewModel.metrics.collectAsState()
-    val topRejected by viewModel.topRejected.collectAsState()
-    val topObserved by viewModel.topObserved.collectAsState()
 
-    if (metrics == null) {
-        // Pantalla de carga mientras la coroutine calcula las métricas
-        Box(
-            modifier         = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularProgressIndicator(color = AquaOrange)
-                Spacer(Modifier.height(16.dp))
-                Text("Calculando métricas…",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val metrics     by reportsViewModel.metrics.collectAsState()
+    val topRejected by reportsViewModel.topRejected.collectAsState()
+    val topObserved by reportsViewModel.topObserved.collectAsState()
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(paddingValues)
+    ) {
+        val currentMetrics = metrics
+        if (currentMetrics == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
+        } else {
+            ReportsContent(
+                metrics     = currentMetrics,
+                topRejected = topRejected,
+                topObserved = topObserved
+            )
         }
-        return
     }
-
-    ReportsContent(
-        metrics       = metrics!!,
-        topRejected   = topRejected,
-        topObserved   = topObserved,
-        paddingValues = paddingValues
-    )
 }
 
-// ─── Contenido Visual (Stateless) ────────────────────────────────────────────
-
 /**
- * Componente visual puro del módulo de Informes. Stateless.
- *
- * Secciones:
- * 1. **Indicadores globales**: tres barras de progreso coloreadas mostrando el
- *    porcentaje de Aprobados, Rechazados y Observaciones.
- * 2. **Top 3 Fallas**: los ítems de seguridad más frecuentemente rechazados.
- * 3. **Top 3 Observaciones**: los ítems con más alertas de seguimiento.
- *
- * @param metrics Métricas agregadas globales calculadas por [ReportsViewModel].
- * @param topRejected Top 3 ítems rechazados con frecuencia.
- * @param topObserved Top 3 ítems con más observaciones.
- * @param paddingValues Insets entregados por el Scaffold contenedor en [AppNavigation].
+ * Componente visual puro (Stateless) de la pantalla de Informes.
  */
 @Composable
 fun ReportsContent(
-    metrics      : GlobalMetrics,
-    topRejected  : List<RankedItem>,
-    topObserved  : List<RankedItem>,
-    paddingValues: PaddingValues = PaddingValues()
+    metrics    : GlobalMetrics,
+    topRejected: List<RankedItem>,
+    topObserved: List<RankedItem>,
+    modifier   : Modifier = Modifier
 ) {
     LazyColumn(
-        modifier            = Modifier
-            .fillMaxSize()
-            .padding(paddingValues),
-        contentPadding      = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        modifier            = modifier.fillMaxSize(),
+        contentPadding      = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-
-        // ── Encabezado ────────────────────────────────────────────────────────
+        // ── Encabezado de la pantalla ──────────────────────────────────────────
         item {
-            Column {
-                Text(
-                    text       = "Informe de Seguridad",
-                    style      = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text  = "Métricas globales sobre ${metrics.totalAnswers} respuestas registradas",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text       = "Informes de Seguridad y Rendimiento",
+                style      = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color      = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text  = "Métricas acumuladas a partir de todos los checklists pre y post inmersión registrados.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         // ── Indicadores globales ───────────────────────────────────────────────
@@ -154,25 +124,25 @@ fun ReportsContent(
 
         // ── Top 3 Fallas ───────────────────────────────────────────────────────
         item {
-            SectionTitle(title = "🔴  Top 3 Fallas Recurrentes", color = AquaDanger)
+            SectionTitle(title = "🔴  Top 3 Fallas Recurrentes", color = MaterialTheme.colorScheme.error)
         }
         item {
             if (topRejected.isEmpty()) {
                 EmptyRankingMessage("No hay fallas registradas aún.")
             } else {
-                RankingList(items = topRejected, accentColor = AquaDanger)
+                RankingList(items = topRejected, accentColor = MaterialTheme.colorScheme.error)
             }
         }
 
         // ── Top 3 Observaciones ────────────────────────────────────────────────
         item {
-            SectionTitle(title = "🟡  Top 3 Observaciones Frecuentes", color = AquaWarning)
+            SectionTitle(title = "🟡  Top 3 Observaciones Frecuentes", color = MaterialTheme.aquaColors.warning)
         }
         item {
             if (topObserved.isEmpty()) {
                 EmptyRankingMessage("No hay observaciones registradas aún.")
             } else {
-                RankingList(items = topObserved, accentColor = AquaWarning)
+                RankingList(items = topObserved, accentColor = MaterialTheme.aquaColors.warning)
             }
         }
     }
@@ -182,19 +152,13 @@ fun ReportsContent(
 
 /**
  * Tarjeta con los tres indicadores de progreso de las métricas globales.
- *
- * Cada [MetricBar] muestra:
- * - Label del estado (Aprobado, Rechazado, Observación).
- * - [LinearProgressIndicator] con la fracción correspondiente.
- * - Porcentaje y conteo absoluto a la derecha.
- *
- * @param metrics Las métricas calculadas por [ReportsViewModel].
  */
 @Composable
 fun MetricsCard(metrics: GlobalMetrics) {
     Card(
         modifier  = Modifier.fillMaxWidth(),
-        colors    = CardDefaults.cardColors(containerColor = AquaSurface),
+        colors    = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border    = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         shape     = RoundedCornerShape(12.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
@@ -203,7 +167,7 @@ fun MetricsCard(metrics: GlobalMetrics) {
                 text       = "Resumen de Respuestas",
                 style      = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                color      = AquaOrange
+                color      = MaterialTheme.colorScheme.primary
             )
             Spacer(Modifier.height(14.dp))
 
@@ -211,7 +175,7 @@ fun MetricsCard(metrics: GlobalMetrics) {
                 label      = "Aprobados",
                 count      = metrics.approvedCount,
                 fraction   = metrics.approvedPercent,
-                barColor   = AquaSuccess
+                barColor   = MaterialTheme.aquaColors.success
             )
             Spacer(Modifier.height(12.dp))
 
@@ -219,7 +183,7 @@ fun MetricsCard(metrics: GlobalMetrics) {
                 label      = "Rechazados",
                 count      = metrics.rejectedCount,
                 fraction   = metrics.rejectedPercent,
-                barColor   = AquaDanger
+                barColor   = MaterialTheme.colorScheme.error
             )
             Spacer(Modifier.height(12.dp))
 
@@ -227,7 +191,7 @@ fun MetricsCard(metrics: GlobalMetrics) {
                 label      = "Observaciones",
                 count      = metrics.observationCount,
                 fraction   = metrics.observationPercent,
-                barColor   = AquaWarning
+                barColor   = MaterialTheme.aquaColors.warning
             )
         }
     }
@@ -235,21 +199,15 @@ fun MetricsCard(metrics: GlobalMetrics) {
 
 /**
  * Fila con etiqueta, barra de progreso y porcentaje para una métrica individual.
- *
- * @param label Nombre del estado que representa la barra.
- * @param count Cantidad absoluta de respuestas en este estado.
- * @param fraction Fracción [0.0, 1.0] para la longitud de la barra.
- * @param barColor Color semántico de la barra (verde, rojo o amarillo).
  */
 @Composable
 fun MetricBar(
-    label    : String,
-    count    : Int,
-    fraction : Float,
-    barColor : Color
+    label   : String,
+    count   : Int,
+    fraction: Float,
+    barColor: Color
 ) {
     val pct = (fraction * 100).toInt()
-
     Column {
         Row(
             modifier              = Modifier.fillMaxWidth(),
@@ -259,22 +217,24 @@ fun MetricBar(
             Text(
                 text  = label,
                 style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text  = "$pct%  ($count)",
-                style = MaterialTheme.typography.bodySmall,
-                color = barColor,
+                text       = "$pct%  ($count)",
+                style      = MaterialTheme.typography.bodySmall,
+                color      = barColor,
                 fontWeight = FontWeight.Bold
             )
         }
         Spacer(Modifier.height(4.dp))
         LinearProgressIndicator(
-            progress         = { fraction.coerceIn(0f, 1f) },
-            modifier         = Modifier.fillMaxWidth().height(10.dp),
-            color            = barColor,
-            trackColor       = AquaSurfaceVariant,
-            strokeCap        = StrokeCap.Round
+            progress   = { fraction.coerceIn(0f, 1f) },
+            modifier   = Modifier
+                .fillMaxWidth()
+                .height(10.dp),
+            color      = barColor,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            strokeCap  = StrokeCap.Round
         )
     }
 }
@@ -283,9 +243,6 @@ fun MetricBar(
 
 /**
  * Título de sección con color semántico de acento.
- *
- * @param title Texto del encabezado.
- * @param color Color del texto, alineado con el tipo de resultado (falla u observación).
  */
 @Composable
 fun SectionTitle(title: String, color: Color) {
@@ -299,24 +256,20 @@ fun SectionTitle(title: String, color: Color) {
 
 /**
  * Lista visual del ranking de los 3 ítems más problemáticos.
- *
- * Cada fila muestra la posición, el texto de la pregunta y el conteo de ocurrencias.
- *
- * @param items Lista de [RankedItem] a mostrar.
- * @param accentColor Color para el badge de conteo y la numeración.
  */
 @Composable
 fun RankingList(items: List<RankedItem>, accentColor: Color) {
     Card(
-        modifier  = Modifier.fillMaxWidth(),
-        colors    = CardDefaults.cardColors(containerColor = AquaSurface),
-        shape     = RoundedCornerShape(12.dp)
+        modifier = Modifier.fillMaxWidth(),
+        colors   = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border   = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shape    = RoundedCornerShape(12.dp)
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             items.forEachIndexed { index, item ->
                 if (index > 0) {
                     HorizontalDivider(
-                        color    = AquaSurfaceVariant,
+                        color    = MaterialTheme.colorScheme.outline,
                         modifier = Modifier.padding(vertical = 8.dp)
                     )
                 }
@@ -328,70 +281,81 @@ fun RankingList(items: List<RankedItem>, accentColor: Color) {
 
 /**
  * Fila individual del ranking con número de posición, pregunta y badge de conteo.
- *
- * @param position Número de posición en el ranking (1, 2 o 3).
- * @param item El [RankedItem] con el texto de la pregunta y la frecuencia.
- * @param accentColor Color del badge y del número de posición.
  */
 @Composable
-fun RankingRow(position: Int, item: RankedItem, accentColor: Color) {
+fun RankingRow(
+    position   : Int,
+    item       : RankedItem,
+    accentColor: Color
+) {
     Row(
-        modifier          = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        modifier          = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        // Número de posición
-        Text(
-            text       = "#$position",
-            style      = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.ExtraBold,
-            color      = accentColor,
-            modifier   = Modifier.width(32.dp)
-        )
-        Spacer(Modifier.width(8.dp))
+        Surface(
+            shape    = RoundedCornerShape(6.dp),
+            color    = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.size(28.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text       = "$position",
+                    style      = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color      = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
 
-        // Texto de la pregunta
+        Spacer(Modifier.width(12.dp))
+
         Text(
             text     = item.questionText,
             style    = MaterialTheme.typography.bodySmall,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+            color    = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
         )
+
         Spacer(Modifier.width(8.dp))
 
-        // Badge con el conteo de ocurrencias
-        Badge(containerColor = accentColor.copy(alpha = 0.15f)) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = accentColor.copy(alpha = 0.2f)
+        ) {
             Text(
-                text  = "×${item.count}",
-                style = MaterialTheme.typography.labelSmall,
-                color = accentColor,
+                text       = "${item.count} ${if (item.count == 1) "vez" else "veces"}",
+                style      = MaterialTheme.typography.labelSmall,
+                color      = accentColor,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                modifier   = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
             )
         }
     }
 }
 
 /**
- * Mensaje de estado vacío para rankings sin datos.
- * @param message Texto descriptivo del estado.
+ * Mensaje mostrado cuando una lista de ranking no contiene elementos.
  */
 @Composable
 fun EmptyRankingMessage(message: String) {
-    Box(
-        modifier         = Modifier
-            .fillMaxWidth()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors   = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border   = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shape    = RoundedCornerShape(12.dp)
     ) {
-        Text(
-            text  = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Box(
+            modifier         = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text  = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -402,23 +366,23 @@ fun EmptyRankingMessage(message: String) {
 fun ReportsContentPreview() {
     AquaCheckTheme {
         ReportsContent(
-            metrics = GlobalMetrics(
-                totalAnswers       = 27,
-                approvedCount      = 20,
-                rejectedCount      = 4,
-                observationCount   = 3,
-                approvedPercent    = 0.74f,
-                rejectedPercent    = 0.15f,
-                observationPercent = 0.11f
+            metrics     = GlobalMetrics(
+                totalAnswers       = 100,
+                approvedCount      = 85,
+                rejectedCount      = 10,
+                observationCount   = 5,
+                approvedPercent    = 0.85f,
+                rejectedPercent    = 0.10f,
+                observationPercent = 0.05f
             ),
             topRejected = listOf(
-                RankedItem("¿El equipo de respiración está cargado?", 3),
-                RankedItem("¿El traje está libre de rasgaduras?", 2),
-                RankedItem("¿El sistema umbilical funciona correctamente?", 1)
+                RankedItem("¿El ERA tiene 200 bar?", 6),
+                RankedItem("¿El umbilical está libre de dobleces?", 3),
+                RankedItem("¿El casco tiene prueba hidrostática?", 1)
             ),
             topObserved = listOf(
-                RankedItem("¿Se verificó la tabla de descompresión?", 2),
-                RankedItem("¿El cordón umbilical está libre de enredos?", 1)
+                RankedItem("¿La visibilidad submarina supera los 5 metros?", 4),
+                RankedItem("¿La temperatura del agua es superior a 8°C?", 1)
             )
         )
     }

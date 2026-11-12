@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -40,7 +42,6 @@ import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldColors
@@ -66,27 +67,49 @@ import com.example.aquacheck.model.local.entities.Template
 import com.example.aquacheck.model.local.entities.User
 import com.example.aquacheck.model.local.entities.UserRole
 import com.example.aquacheck.model.local.entities.displayName
-import com.example.aquacheck.ui.theme.AquaDanger
-import com.example.aquacheck.ui.theme.AquaNavy
-import com.example.aquacheck.ui.theme.AquaOrange
-import com.example.aquacheck.ui.theme.AquaSuccess
-import com.example.aquacheck.ui.theme.AquaSurface
-import com.example.aquacheck.ui.theme.AquaSurfaceVariant
-import com.example.aquacheck.ui.theme.AquaWarning
+import com.example.aquacheck.ui.theme.aquaColors
+import com.example.aquacheck.ui.theme.aquaTextFieldColors
 import com.example.aquacheck.viewmodel.PlanFormState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-/**
- * Componentes secundarios y formularios de soporte para la pantalla de Planificador.
- *
- * Desacoplados de [PlannerScreen.kt] para cumplir con el Principio de Responsabilidad Única (SRP),
- * manteniendo la pantalla principal enfocada en la orquestación del flujo y el listado de planes.
- */
+// ─── Pestaña: Listado de Planes de Inmersión ──────────────────────────────────
 
-// ─── Tarjeta de Inmersión Programada ──────────────────────────────────────────
+/**
+ * Pestaña que lista los [ImmersionPlan] registrados en el sistema.
+ */
+@Composable
+fun PlanListTab(
+    plans                 : List<ImmersionPlan>,
+    onNavigateToChecklist : (planId: Int) -> Unit
+) {
+    if (plans.isEmpty()) {
+        Box(
+            modifier         = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text  = "No hay inmersiones programadas.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    } else {
+        LazyColumn(
+            contentPadding      = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(plans, key = { it.id }) { plan ->
+                PlanCard(
+                    plan             = plan,
+                    onChecklistClick = { onNavigateToChecklist(plan.id) }
+                )
+            }
+        }
+    }
+}
 
 /**
  * Tarjeta que representa un [ImmersionPlan] en el listado de inmersiones programadas.
@@ -96,10 +119,10 @@ fun PlanCard(
     plan            : ImmersionPlan,
     onChecklistClick: () -> Unit
 ) {
-    val statusColor = when (plan.status) {
-        ImmersionStatus.PLANIFICADA -> AquaWarning
-        ImmersionStatus.EN_CURSO    -> AquaDanger
-        ImmersionStatus.FINALIZADA  -> AquaSuccess
+    val (statusBg, statusFg) = when (plan.status) {
+        ImmersionStatus.PLANIFICADA -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+        ImmersionStatus.EN_CURSO    -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+        ImmersionStatus.FINALIZADA  -> MaterialTheme.aquaColors.successContainer to MaterialTheme.aquaColors.onSuccessContainer
     }
     val statusLabel = when (plan.status) {
         ImmersionStatus.PLANIFICADA -> "Planificada"
@@ -108,9 +131,10 @@ fun PlanCard(
     }
 
     OutlinedCard(
-        modifier = Modifier.fillMaxWidth(),
-        border   = BorderStroke(1.dp, AquaSurfaceVariant),
-        colors   = CardDefaults.outlinedCardColors(containerColor = AquaSurface)
+        modifier  = Modifier.fillMaxWidth(),
+        border    = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        elevation = CardDefaults.outlinedCardElevation(defaultElevation = 1.dp),
+        colors    = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -122,14 +146,15 @@ fun PlanCard(
                     text       = plan.location,
                     style      = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
+                    color      = MaterialTheme.colorScheme.onSurface,
                     modifier   = Modifier.weight(1f)
                 )
-                Badge(containerColor = statusColor) {
+                Badge(containerColor = statusBg) {
                     Text(
                         text     = statusLabel,
                         style    = MaterialTheme.typography.labelSmall,
-                        color    = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(horizontal = 4.dp)
+                        color    = statusFg,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
             }
@@ -153,10 +178,10 @@ fun PlanCard(
 
             if (plan.status != ImmersionStatus.FINALIZADA) {
                 Spacer(Modifier.height(10.dp))
-                HorizontalDivider(color = AquaSurfaceVariant)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                 TextButton(
                     onClick = onChecklistClick,
-                    colors  = ButtonDefaults.textButtonColors(contentColor = AquaOrange)
+                    colors  = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
@@ -215,7 +240,7 @@ fun NewPlanFormTab(
                         onFormChange(formState.copy(selectedDate = formattedDate, dateTimeError = null))
                     }
                 }) {
-                    Text("Confirmar", color = AquaOrange, fontWeight = FontWeight.Bold)
+                    Text("Confirmar", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -223,18 +248,18 @@ fun NewPlanFormTab(
                     Text("Cancelar", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
-            colors = DatePickerDefaults.colors(containerColor = AquaNavy)
+            colors = DatePickerDefaults.colors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             DatePicker(
                 state  = datePickerState,
                 colors = DatePickerDefaults.colors(
-                    containerColor            = AquaNavy,
-                    titleContentColor         = AquaOrange,
-                    headlineContentColor      = Color.White,
-                    selectedDayContainerColor = AquaOrange,
-                    selectedDayContentColor   = Color.White,
-                    todayDateBorderColor      = AquaOrange,
-                    todayContentColor         = AquaOrange
+                    containerColor            = MaterialTheme.colorScheme.surface,
+                    titleContentColor         = MaterialTheme.colorScheme.primary,
+                    headlineContentColor      = MaterialTheme.colorScheme.onSurface,
+                    selectedDayContainerColor = MaterialTheme.colorScheme.primary,
+                    selectedDayContentColor   = MaterialTheme.colorScheme.onPrimary,
+                    todayDateBorderColor      = MaterialTheme.colorScheme.primary,
+                    todayContentColor         = MaterialTheme.colorScheme.primary
                 )
             )
         }
@@ -251,7 +276,7 @@ fun NewPlanFormTab(
                     val formattedMinute = timePickerState.minute.toString().padStart(2, '0')
                     onFormChange(formState.copy(selectedTime = "$formattedHour:$formattedMinute", dateTimeError = null))
                 }) {
-                    Text("Confirmar", color = AquaOrange, fontWeight = FontWeight.Bold)
+                    Text("Confirmar", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -264,7 +289,7 @@ fun NewPlanFormTab(
                     text       = "Hora de Inicio de la Faena",
                     style      = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color      = AquaOrange
+                    color      = MaterialTheme.colorScheme.primary
                 )
             },
             text = {
@@ -272,24 +297,21 @@ fun NewPlanFormTab(
                     TimePicker(
                         state  = timePickerState,
                         colors = TimePickerDefaults.colors(
-                            clockDialColor                       = AquaSurface,
-                            selectorColor                        = AquaOrange,
-                            timeSelectorSelectedContainerColor   = AquaOrange,
-                            timeSelectorUnselectedContainerColor = AquaSurfaceVariant
+                            clockDialColor                       = MaterialTheme.colorScheme.surfaceVariant,
+                            selectorColor                        = MaterialTheme.colorScheme.primary,
+                            timeSelectorSelectedContainerColor   = MaterialTheme.colorScheme.primaryContainer,
+                            timeSelectorSelectedContentColor     = MaterialTheme.colorScheme.onPrimaryContainer,
+                            timeSelectorUnselectedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            timeSelectorUnselectedContentColor   = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     )
                 }
             },
-            containerColor = AquaNavy
+            containerColor = MaterialTheme.colorScheme.surface
         )
     }
 
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor   = AquaOrange,
-        unfocusedBorderColor = AquaSurfaceVariant,
-        focusedLabelColor    = AquaOrange,
-        cursorColor          = AquaOrange
-    )
+    val fieldColors = aquaTextFieldColors()
 
     LazyColumn(
         contentPadding      = PaddingValues(16.dp),
@@ -299,24 +321,29 @@ fun NewPlanFormTab(
             Text(
                 text       = "Detalles de la Planificación",
                 style      = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                color      = MaterialTheme.colorScheme.onSurface
             )
         }
 
         // ── Recurso Nativo 1: Selector de Fecha y Hora de la Faena ─────────────
         item {
             Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors   = CardDefaults.cardColors(containerColor = AquaNavy),
-                shape    = RoundedCornerShape(12.dp),
-                border   = if (formState.dateTimeError != null) BorderStroke(1.dp, MaterialTheme.colorScheme.error) else null
+                modifier  = Modifier.fillMaxWidth(),
+                colors    = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape     = RoundedCornerShape(12.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                border    = BorderStroke(
+                    1.dp,
+                    if (formState.dateTimeError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
+                )
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
                         text       = "🗓️ Programación de Faena (Recurso Nativo)",
                         style      = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color      = AquaOrange
+                        color      = MaterialTheme.colorScheme.primary
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -330,45 +357,55 @@ fun NewPlanFormTab(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         OutlinedCard(
-                            onClick  = { showDatePicker = true },
-                            modifier = Modifier.weight(1f),
-                            border   = BorderStroke(1.dp, if (formState.dateTimeError != null) MaterialTheme.colorScheme.error else AquaOrange),
-                            colors   = CardDefaults.outlinedCardColors(containerColor = AquaSurface)
+                            onClick   = { showDatePicker = true },
+                            modifier  = Modifier.weight(1f),
+                            elevation = CardDefaults.outlinedCardElevation(defaultElevation = 1.dp),
+                            border    = BorderStroke(
+                                1.dp,
+                                if (formState.dateTimeError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
+                            ),
+                            colors    = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Text(
                                     text       = "📅 Fecha",
                                     style      = MaterialTheme.typography.labelSmall,
-                                    color      = if (formState.dateTimeError != null) MaterialTheme.colorScheme.error else AquaOrange,
+                                    color      = if (formState.dateTimeError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text       = formState.selectedDate,
                                     style      = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    color      = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
 
                         OutlinedCard(
-                            onClick  = { showTimePicker = true },
-                            modifier = Modifier.weight(1f),
-                            border   = BorderStroke(1.dp, if (formState.dateTimeError != null) MaterialTheme.colorScheme.error else AquaOrange),
-                            colors   = CardDefaults.outlinedCardColors(containerColor = AquaSurface)
+                            onClick   = { showTimePicker = true },
+                            modifier  = Modifier.weight(1f),
+                            elevation = CardDefaults.outlinedCardElevation(defaultElevation = 1.dp),
+                            border    = BorderStroke(
+                                1.dp,
+                                if (formState.dateTimeError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
+                            ),
+                            colors    = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Text(
                                     text       = "⏰ Hora Inicio",
                                     style      = MaterialTheme.typography.labelSmall,
-                                    color      = if (formState.dateTimeError != null) MaterialTheme.colorScheme.error else AquaOrange,
+                                    color      = if (formState.dateTimeError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text       = "${formState.selectedTime} hrs",
                                     style      = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    color      = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
@@ -385,7 +422,7 @@ fun NewPlanFormTab(
                         Text(
                             text       = "✓ Programada para: ${formState.selectedDate} a las ${formState.selectedTime} hrs",
                             style      = MaterialTheme.typography.labelSmall,
-                            color      = AquaSuccess,
+                            color      = MaterialTheme.aquaColors.success,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -396,19 +433,23 @@ fun NewPlanFormTab(
         // ── Sección: Dotación de Personal de Buceo (DIRECTEMAR) ────────────────
         item {
             Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors   = CardDefaults.cardColors(containerColor = AquaNavy),
-                shape    = RoundedCornerShape(12.dp),
-                border   = if (formState.supervisorError != null || formState.diversError != null || formState.standbyDiverError != null) {
-                    BorderStroke(1.dp, MaterialTheme.colorScheme.error)
-                } else null
+                modifier  = Modifier.fillMaxWidth(),
+                colors    = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape     = RoundedCornerShape(12.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                border    = BorderStroke(
+                    1.dp,
+                    if (formState.supervisorError != null || formState.diversError != null || formState.standbyDiverError != null) {
+                        MaterialTheme.colorScheme.error
+                    } else MaterialTheme.colorScheme.outline
+                )
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
                         text       = "👥 Dotación de Buceo (DIRECTEMAR)",
                         style      = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color      = AquaOrange
+                        color      = MaterialTheme.colorScheme.primary
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -437,7 +478,7 @@ fun NewPlanFormTab(
                         text       = "Buzo(s) de la Faena:",
                         style      = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color      = if (formState.diversError != null) MaterialTheme.colorScheme.error else AquaOrange
+                        color      = if (formState.diversError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                     )
                     Spacer(Modifier.height(6.dp))
 
@@ -461,13 +502,14 @@ fun NewPlanFormTab(
                                                 Icons.Default.Close,
                                                 contentDescription = "Remover buzo",
                                                 modifier            = Modifier.size(14.dp),
-                                                tint                = AquaOrange
+                                                tint                = MaterialTheme.colorScheme.onSecondaryContainer
                                             )
                                         }
                                     },
                                     colors = InputChipDefaults.inputChipColors(
-                                        selectedContainerColor = AquaSurface,
-                                        selectedLabelColor     = AquaOrange
+                                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        selectedLabelColor     = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        trailingIconColor      = MaterialTheme.colorScheme.onSecondaryContainer
                                     )
                                 )
                             }
@@ -502,7 +544,10 @@ fun NewPlanFormTab(
                                 }
                             },
                             enabled  = candidateDiver != null,
-                            colors   = ButtonDefaults.buttonColors(containerColor = AquaOrange),
+                            colors   = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor   = MaterialTheme.colorScheme.onPrimary
+                            ),
                             shape    = RoundedCornerShape(8.dp),
                             modifier = Modifier.height(52.dp)
                         ) {
@@ -661,13 +706,13 @@ fun UserDropdown(
         ExposedDropdownMenu(
             expanded         = expanded,
             onDismissRequest = { expanded = false },
-            containerColor   = AquaSurface
+            containerColor   = MaterialTheme.colorScheme.surface
         ) {
             users.forEach { user ->
                 DropdownMenuItem(
                     text = {
                         Column {
-                            Text(user.name, fontWeight = FontWeight.SemiBold)
+                            Text(user.name, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                             Text(
                                 text  = user.role.displayName(),
                                 style = MaterialTheme.typography.bodySmall,
@@ -712,11 +757,11 @@ fun LevelDropdown(
         ExposedDropdownMenu(
             expanded         = expanded,
             onDismissRequest = { expanded = false },
-            containerColor   = AquaSurface
+            containerColor   = MaterialTheme.colorScheme.surface
         ) {
             ImmersionLevel.entries.forEach { lvl ->
                 DropdownMenuItem(
-                    text    = { Text(lvl.displayName()) },
+                    text    = { Text(lvl.displayName(), color = MaterialTheme.colorScheme.onSurface) },
                     onClick = { onSelect(lvl); expanded = false }
                 )
             }
@@ -761,7 +806,7 @@ fun TemplateDropdown(
         ExposedDropdownMenu(
             expanded         = expanded,
             onDismissRequest = { expanded = false },
-            containerColor   = AquaSurface
+            containerColor   = MaterialTheme.colorScheme.surface
         ) {
             DropdownMenuItem(
                 text    = { Text("Sin plantilla", color = MaterialTheme.colorScheme.onSurfaceVariant) },
@@ -771,7 +816,7 @@ fun TemplateDropdown(
                 DropdownMenuItem(
                     text = {
                         Column {
-                            Text(tpl.title, fontWeight = FontWeight.SemiBold)
+                            Text(tpl.title, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                             Text(
                                 text  = tpl.workType,
                                 style = MaterialTheme.typography.bodySmall,
