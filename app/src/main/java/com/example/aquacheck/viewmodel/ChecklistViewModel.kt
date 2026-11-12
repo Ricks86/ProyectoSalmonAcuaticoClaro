@@ -4,6 +4,10 @@ import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.aquacheck.model.domain.SafetyAnswerInput
+import com.example.aquacheck.model.domain.SafetyTrafficLightEngine
+import com.example.aquacheck.model.domain.TrafficLightColor
+import com.example.aquacheck.model.domain.TrafficLightEvaluation
 import com.example.aquacheck.model.local.entities.AnswerStatus
 import com.example.aquacheck.model.local.entities.ChecklistAnswer
 import com.example.aquacheck.model.local.entities.ChecklistRecord
@@ -15,8 +19,11 @@ import com.example.aquacheck.model.local.entities.User
 import com.example.aquacheck.model.local.entities.displayName
 import com.example.aquacheck.model.repository.AquaCheckRepository
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
@@ -63,6 +70,43 @@ class ChecklistViewModel(
 
     private val _answers = MutableStateFlow<Map<Int, DraftAnswer>>(emptyMap())
     val answers: StateFlow<Map<Int, DraftAnswer>> = _answers.asStateFlow()
+
+    // ─── Motor Automático del Semáforo de Seguridad (Sprint 11) ───────────────
+
+    private val safetyEngine = SafetyTrafficLightEngine()
+
+    /**
+     * Evaluación en tiempo real del Semáforo de Seguridad.
+     * Cruza de forma reactiva la dotación de buzos, los parámetros del checklist y las respuestas ingresadas.
+     */
+    val trafficLightEvaluation: StateFlow<TrafficLightEvaluation> = combine(
+        _assignedDivers,
+        _items,
+        _answers
+    ) { divers, items, answers ->
+        val safetyAnswers = answers.mapValues { (_, draft) ->
+            SafetyAnswerInput(
+                itemId = draft.itemId,
+                status = draft.status,
+                hasPhoto = draft.photoBitmap != null || !draft.mockImageUri.isNullOrBlank(),
+                observation = draft.observation
+            )
+        }
+        safetyEngine.evaluateSafety(
+            divers = divers,
+            items = items,
+            answers = safetyAnswers,
+            supervisorName = loggedInUser.name
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = TrafficLightEvaluation(
+            color = TrafficLightColor.VERDE,
+            isApprovalBlocked = false,
+            reasons = listOf("Iniciando evaluación de seguridad...")
+        )
+    )
 
     // ─── Firmas de Conformidad y Autorización Automática ──────────────────────
 
@@ -316,10 +360,17 @@ class ChecklistViewModel(
     // ─── Persistencia y Cierre de Faena ───────────────────────────────────────
 
     /**
-     * Persiste el checklist completo en Room SQLite tras verificar todas las reglas de negocio.
+     * Persiste el checklist completo en Room SQLite tras verificar todas las reglas de negocio
+     * y validar que el Semáforo de Seguridad no esté bloqueado en ROJO.
      */
     fun confirmChecklist(): Boolean {
         if (!validateChecklist()) {
+            return false
+        }
+
+        // Validación del Semáforo de Seguridad
+        if (trafficLightEvaluation.value.isApprovalBlocked) {
+            _validationErrorMessage.value = "CERTIFICACIÓN BLOQUEADA: El semáforo de seguridad está en ROJO debido a condiciones críticas no conformes. Corrija los parámetros antes de autorizar la inmersión."
             return false
         }
 

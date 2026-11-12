@@ -13,24 +13,18 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * ViewModel responsable del estado de autenticación de la sesión activa.
+ * ViewModel responsable del estado de autenticación y control de acceso en AquaCheck.
  *
- * En AquaCheck no existe un registro de usuario ni contraseñas: el alta la gestiona RRHH.
- * La "autenticación" consiste en seleccionar un usuario de la lista y declararlo activo
- * para toda la sesión. El usuario logueado persiste en memoria mientras la app está abierta.
+ * Implementa validación real de credenciales (correo corporativo y contraseña)
+ * contra la base de datos Room, manteniendo a su vez un selector de usuarios
+ * de prueba para agilizar demostraciones pedagógicas y defensas de proyecto.
  *
- * Es creado en el nivel del grafo de navegación ([AppNavigation]) para que tanto
- * [LoginScreen] como [DashboardScreen] compartan la misma instancia y el mismo estado.
- *
- * @param repository La fuente de datos. Se usa para cargar los usuarios disponibles
- *                   y para disparar la población de datos simulados al primer inicio.
+ * @param repository Repositorio central de datos de AquaCheck.
  */
 class AuthViewModel(private val repository: AquaCheckRepository) : ViewModel() {
 
     /**
-     * Lista reactiva de todos los usuarios del sistema. Alimenta la pantalla de login
-     * con los selectores de usuario. Se mantiene activa mientras haya al menos un
-     * suscriptor (WhileSubscribed).
+     * Lista reactiva de todos los usuarios registrados en el sistema.
      */
     val users: StateFlow<List<User>> = repository.userDao.getAll()
         .stateIn(
@@ -40,43 +34,95 @@ class AuthViewModel(private val repository: AquaCheckRepository) : ViewModel() {
         )
 
     /**
-     * Usuario actualmente en sesión. `null` indica que no hay sesión iniciada
-     * y la app debe mostrar la pantalla de Login.
+     * Usuario que mantiene la sesión activa en el dispositivo. `null` si no hay sesión iniciada.
      */
     private val _loggedInUser = MutableStateFlow<User?>(null)
     val loggedInUser: StateFlow<User?> = _loggedInUser.asStateFlow()
 
+    /**
+     * Mensaje de error resultante del intento de autenticación (credenciales inválidas, etc.).
+     */
+    private val _loginError = MutableStateFlow<String?>(null)
+    val loginError: StateFlow<String?> = _loginError.asStateFlow()
+
+    /**
+     * Indicador de carga durante la verificación de credenciales.
+     */
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
     init {
-        // Asegura que los datos de prueba estén disponibles antes de que el usuario
-        // interactúe con la pantalla de Login.
+        // Asegura la siembra de datos iniciales en la base de datos local
         viewModelScope.launch {
             repository.populateInitialData()
         }
     }
 
     /**
-     * Establece el usuario seleccionado como la sesión activa.
-     * El cambio en [loggedInUser] dispara la navegación hacia el Dashboard en [AppNavigation].
+     * Intenta autenticar un usuario mediante su correo institucional y contraseña.
      *
-     * @param user El usuario elegido en la pantalla de Login.
+     * @param email Correo electrónico corporativo (@aquachile.cl).
+     * @param password Contraseña de acceso.
+     * @param onSuccess Callback invocado cuando la autenticación es exitosa.
+     */
+    fun loginWithCredentials(email: String, password: String, onSuccess: () -> Unit = {}) {
+        val trimmedEmail = email.trim()
+        val trimmedPassword = password.trim()
+
+        if (trimmedEmail.isBlank() || trimmedPassword.isBlank()) {
+            _loginError.value = "Por favor ingrese correo electrónico y contraseña."
+            return
+        }
+
+        viewModelScope.launch {
+            _isLoading.value = true
+            _loginError.value = null
+            try {
+                val user = repository.userDao.authenticate(trimmedEmail, trimmedPassword)
+                if (user != null) {
+                    _loggedInUser.value = user
+                    _loginError.value = null
+                    onSuccess()
+                } else {
+                    _loginError.value = "Credenciales incorrectas. Verifique correo corporativo y contraseña."
+                }
+            } catch (e: Exception) {
+                _loginError.value = "Error al autenticar: ${e.localizedMessage ?: "Error desconocido"}"
+            } finally {
+                _isLoading.value = false
+            }
+        }
+    }
+
+    /**
+     * Inicia sesión directamente con una entidad de usuario (usado por el selector de pruebas o biometría).
+     *
+     * @param user Usuario a declarar como activo en la sesión.
      */
     fun login(user: User) {
+        _loginError.value = null
         _loggedInUser.value = user
     }
 
     /**
-     * Cierra la sesión activa limpiando el estado.
-     * [AppNavigation] detecta el cambio y redirige automáticamente al Login.
+     * Limpia el mensaje de error de autenticación actual.
+     */
+    fun clearError() {
+        _loginError.value = null
+    }
+
+    /**
+     * Cierra la sesión activa en el dispositivo.
      */
     fun logout() {
         _loggedInUser.value = null
+        _loginError.value = null
     }
 
     // ─── Factory ─────────────────────────────────────────────────────────────
 
     /**
-     * Fábrica necesaria para inyectar [AquaCheckRepository] en el ViewModel,
-     * ya que [ViewModel] no acepta parámetros en su constructor por defecto.
+     * Fábrica para inyectar [AquaCheckRepository] en [AuthViewModel].
      */
     class Factory(private val repository: AquaCheckRepository) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {

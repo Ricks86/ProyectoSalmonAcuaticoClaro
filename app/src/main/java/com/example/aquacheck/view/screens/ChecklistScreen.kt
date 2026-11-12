@@ -44,6 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.material.icons.filled.Close
+import com.example.aquacheck.model.domain.TrafficLightEvaluation
 import com.example.aquacheck.model.local.entities.AnswerStatus
 import com.example.aquacheck.model.local.entities.ChecklistType
 import com.example.aquacheck.model.local.entities.ImmersionPlan
@@ -97,6 +99,7 @@ fun ChecklistScreen(
     val responsibilityAccepted by viewModel.responsibilityAccepted.collectAsState()
     val responsibilityError    by viewModel.responsibilityError.collectAsState()
     val validationError        by viewModel.validationErrorMessage.collectAsState()
+    val trafficLightEvaluation by viewModel.trafficLightEvaluation.collectAsState()
 
     var currentMediaItemId by remember { mutableStateOf<Int?>(null) }
 
@@ -173,6 +176,7 @@ fun ChecklistScreen(
         diverSigError               = diverSigError,
         responsibilityAccepted      = responsibilityAccepted,
         responsibilityError         = responsibilityError,
+        trafficLightEvaluation      = trafficLightEvaluation,
         onUpdateAnswer              = { itemId, status -> viewModel.updateAnswer(itemId, status) },
         onObservationChange         = { itemId, text -> viewModel.setObservation(itemId, text) },
         onResponsibilityChange      = { accepted -> viewModel.setResponsibilityAccepted(accepted) },
@@ -207,6 +211,7 @@ fun ChecklistContent(
     diverSigError          : String? = null,
     responsibilityAccepted : Boolean = false,
     responsibilityError    : String? = null,
+    trafficLightEvaluation : TrafficLightEvaluation? = null,
     onUpdateAnswer         : (itemId: Int, status: AnswerStatus) -> Unit,
     onObservationChange    : (itemId: Int, text: String) -> Unit = { _, _ -> },
     onResponsibilityChange : (Boolean) -> Unit = {},
@@ -247,12 +252,23 @@ fun ChecklistContent(
             )
         },
         floatingActionButton = {
+            val isBlocked = trafficLightEvaluation?.isApprovalBlocked == true
             ExtendedFloatingActionButton(
                 onClick        = onConfirm,
-                icon           = { Icon(Icons.Default.Check, contentDescription = null) },
-                text           = { Text("Firmar y Confirmar", fontWeight = FontWeight.Bold) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor   = MaterialTheme.colorScheme.onPrimary
+                icon           = {
+                    Icon(
+                        imageVector        = if (isBlocked) Icons.Default.Close else Icons.Default.Check,
+                        contentDescription = null
+                    )
+                },
+                text           = {
+                    Text(
+                        text       = if (isBlocked) "Inmersión Bloqueada (Rojo)" else "Firmar y Confirmar",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                containerColor = if (isBlocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                contentColor   = if (isBlocked) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary
             )
         }
     ) { innerPadding ->
@@ -266,6 +282,13 @@ fun ChecklistContent(
             // ── Encabezado del chequeo ────────────────────────────────────────
             item {
                 ChecklistHeader(plan = plan, title = checklistTitle)
+            }
+
+            // ── Semáforo de Seguridad en Vivo (Sprint 11) ───────────────────────
+            trafficLightEvaluation?.let { evaluation ->
+                item {
+                    SafetyTrafficLightCard(evaluation = evaluation)
+                }
             }
 
             item { HorizontalDivider(color = MaterialTheme.colorScheme.outline) }

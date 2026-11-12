@@ -16,9 +16,11 @@ import com.example.aquacheck.model.local.entities.AnswerStatus
 import com.example.aquacheck.model.local.entities.ChecklistAnswer
 import com.example.aquacheck.model.local.entities.ChecklistRecord
 import com.example.aquacheck.model.local.entities.ChecklistType
+import com.example.aquacheck.model.local.entities.CriticalEquipmentType
 import com.example.aquacheck.model.local.entities.ImmersionLevel
 import com.example.aquacheck.model.local.entities.ImmersionPlan
 import com.example.aquacheck.model.local.entities.ImmersionStatus
+import com.example.aquacheck.model.local.entities.ImportanceLevel
 import com.example.aquacheck.model.local.entities.Template
 import com.example.aquacheck.model.local.entities.TemplateItem
 import com.example.aquacheck.model.local.entities.User
@@ -51,6 +53,12 @@ class AquaCheckConverters {
 
     @TypeConverter fun fromAnswerStatus(value: AnswerStatus): String = value.name
     @TypeConverter fun toAnswerStatus(value: String): AnswerStatus = AnswerStatus.valueOf(value)
+
+    @TypeConverter fun fromImportanceLevel(value: ImportanceLevel): String = value.name
+    @TypeConverter fun toImportanceLevel(value: String): ImportanceLevel = ImportanceLevel.valueOf(value)
+
+    @TypeConverter fun fromCriticalEquipmentType(value: CriticalEquipmentType): String = value.name
+    @TypeConverter fun toCriticalEquipmentType(value: String): CriticalEquipmentType = CriticalEquipmentType.valueOf(value)
 }
 
 /**
@@ -74,7 +82,7 @@ class AquaCheckConverters {
         ChecklistRecord::class,
         ChecklistAnswer::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(AquaCheckConverters::class)

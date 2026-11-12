@@ -17,7 +17,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.runtime.remember
+import com.example.aquacheck.model.domain.TrafficLightColor
+import com.example.aquacheck.model.domain.TrafficLightEvaluation
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -535,3 +543,147 @@ fun ChecklistCertificationCard(
 
 /** Helper interno para empaquetar cuatro valores en la lógica de estados de FilterChip */
 private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
+private data class TrafficLightStyle(
+    val containerColor: androidx.compose.ui.graphics.Color,
+    val contentColor: androidx.compose.ui.graphics.Color,
+    val borderColor: androidx.compose.ui.graphics.Color,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val titleText: String,
+    val badgeText: String
+)
+
+/**
+ * Tarjeta interactiva del Semáforo de Seguridad en Faenas de Buceo.
+ *
+ * Muestra el estado del cálculo automático ([TrafficLightEvaluation]) en tiempo real:
+ * - Color de alerta y contenedor semántico (VERDE, AMARILLO, ROJO).
+ * - Indicador de bloqueo de certificación.
+ * - Auditoría de evaluación (supervisor a cargo y marca temporal).
+ * - Desglose de motivos técnicos y médicos que sustentan la decisión.
+ *
+ * @param evaluation Resultado emitido por el motor de reglas de seguridad.
+ * @param modifier Modificador de diseño opcional.
+ */
+@Composable
+fun SafetyTrafficLightCard(
+    evaluation: TrafficLightEvaluation,
+    modifier: Modifier = Modifier
+) {
+    val style = when (evaluation.color) {
+        TrafficLightColor.VERDE -> TrafficLightStyle(
+            containerColor = MaterialTheme.aquaColors.successContainer,
+            contentColor = MaterialTheme.aquaColors.onSuccessContainer,
+            borderColor = MaterialTheme.aquaColors.success,
+            icon = Icons.Default.CheckCircle,
+            titleText = "SEMÁFORO: CONDICIÓN SEGURA",
+            badgeText = "OPERACIÓN APTA"
+        )
+        TrafficLightColor.AMARILLO -> TrafficLightStyle(
+            containerColor = MaterialTheme.aquaColors.warningContainer,
+            contentColor = MaterialTheme.aquaColors.onWarningContainer,
+            borderColor = MaterialTheme.aquaColors.warning,
+            icon = Icons.Default.Warning,
+            titleText = "SEMÁFORO: PRECAUCIÓN PREVENTIVA",
+            badgeText = "REQUIERE ATENCIÓN"
+        )
+        TrafficLightColor.ROJO -> TrafficLightStyle(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            borderColor = MaterialTheme.colorScheme.error,
+            icon = Icons.Default.Error,
+            titleText = "SEMÁFORO: INMERSIÓN BLOQUEADA",
+            badgeText = "CERTIFICACIÓN DENEGADA"
+        )
+    }
+
+    val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+    val timeFormatted = timeFormat.format(Date(evaluation.evaluatedAtTimestamp))
+
+    OutlinedCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.5.dp, style.borderColor),
+        colors = CardDefaults.outlinedCardColors(containerColor = style.containerColor)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = style.icon,
+                        contentDescription = null,
+                        tint = style.borderColor,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = style.titleText,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Black,
+                        color = style.contentColor
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = style.borderColor,
+                    modifier = Modifier.padding(start = 4.dp)
+                ) {
+                    Text(
+                        text = style.badgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (evaluation.color == TrafficLightColor.AMARILLO) MaterialTheme.aquaColors.onWarning else MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(6.dp))
+
+            Text(
+                text = "Evaluador: ${evaluation.validatorName} • Auditado: $timeFormatted",
+                style = MaterialTheme.typography.labelSmall,
+                color = style.contentColor.copy(alpha = 0.85f)
+            )
+
+            Spacer(Modifier.height(8.dp))
+            HorizontalDivider(color = style.borderColor.copy(alpha = 0.35f))
+            Spacer(Modifier.height(8.dp))
+
+            Text(
+                text = "Dictamen del Motor de Seguridad:",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = style.contentColor
+            )
+
+            Spacer(Modifier.height(4.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                evaluation.reasons.forEach { reason ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Text(
+                            text = if (evaluation.isApprovalBlocked) "✖ " else "• ",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = style.borderColor
+                        )
+                        Text(
+                            text = reason,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = style.contentColor
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

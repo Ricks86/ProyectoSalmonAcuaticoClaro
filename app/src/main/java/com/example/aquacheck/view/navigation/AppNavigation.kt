@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Menu
@@ -61,15 +62,18 @@ import com.example.aquacheck.model.local.entities.ChecklistType
 import com.example.aquacheck.model.local.entities.User
 import com.example.aquacheck.model.local.entities.displayName
 import com.example.aquacheck.model.local.entities.isDiver
+import com.example.aquacheck.model.local.entities.canManageHr
 import com.example.aquacheck.model.repository.AquaCheckRepository
 import com.example.aquacheck.view.screens.ChecklistScreen
 import com.example.aquacheck.view.screens.DashboardScreen
 import com.example.aquacheck.view.screens.HistoryScreen
+import com.example.aquacheck.view.screens.HrManagementScreen
 import com.example.aquacheck.view.screens.LoginScreen
 import com.example.aquacheck.view.screens.PlannerScreen
 import com.example.aquacheck.view.screens.ProfileScreen
 import com.example.aquacheck.view.screens.ReportsScreen
 import com.example.aquacheck.viewmodel.AuthViewModel
+import com.example.aquacheck.viewmodel.HrViewModel
 import kotlinx.coroutines.launch
 
 /**
@@ -94,6 +98,9 @@ object Routes {
 
     /** Informes de rendimiento de seguridad (métricas y Top 3 fallas). */
     const val REPORTS     = "reports"
+
+    /** Gestión de Recursos Humanos, Parámetros Dinámicos y Fichas Médicas. */
+    const val HR_MANAGEMENT = "hr_management"
 
     /**
      * Perfil del usuario activo: datos de contacto, rol y acción de cerrar sesión.
@@ -158,10 +165,11 @@ fun AppNavigation(
         }
     }
 
-    // El Scaffold principal solo se visualiza cuando el usuario está autenticado y no está en el login ni en checklist
+    // El Scaffold principal solo se visualiza cuando el usuario está autenticado y no está en el login, ni en hr_management ni en checklist
     val isMainScaffoldActive = loggedInUser != null &&
             currentRoute != null &&
             currentRoute != Routes.LOGIN &&
+            currentRoute != Routes.HR_MANAGEMENT &&
             currentRoute?.startsWith("checklist") != true
 
     val activeUser = loggedInUser
@@ -202,6 +210,9 @@ fun AppNavigation(
         add(DrawerItem(if (isDiver) "Mi Historial Realizado" else "Historial General", Icons.AutoMirrored.Filled.List, action = { navigateTo(Routes.HISTORY) }))
         if (!isDiver) {
             add(DrawerItem("Informes de Rendimiento", Icons.Default.Check, action = { navigateTo(Routes.REPORTS) }))
+        }
+        if (activeUser?.role?.canManageHr() == true) {
+            add(DrawerItem("Gestión RRHH y Prevención", Icons.Default.HealthAndSafety, action = { navigateTo(Routes.HR_MANAGEMENT) }))
         }
         add(DrawerItem(if (isDiver) "Mi Perfil de Buzo" else "Perfil y Configuración", Icons.Default.Person, action = { navigateTo(Routes.PROFILE) }))
     }
@@ -408,6 +419,30 @@ fun AppNavigation(
                     ReportsScreen(
                         repository    = repository,
                         paddingValues = innerPadding
+                    )
+                }
+
+                // ── Gestión RRHH y Prevención (Ruta Protegida por RBAC) ────────────────
+                composable(Routes.HR_MANAGEMENT) {
+                    val user = loggedInUser ?: return@composable
+                    if (!user.role.canManageHr()) {
+                        LaunchedEffect(Unit) {
+                            navController.navigate(Routes.DASHBOARD) {
+                                popUpTo(Routes.DASHBOARD) { inclusive = true }
+                            }
+                        }
+                        return@composable
+                    }
+
+                    val hrViewModel: HrViewModel = viewModel(
+                        factory = HrViewModel.Factory(repository)
+                    )
+
+                    HrManagementScreen(
+                        hrViewModel    = hrViewModel,
+                        onNavigateBack = { navController.popBackStack() },
+                        isDarkTheme    = isDarkTheme,
+                        onToggleTheme  = onToggleTheme
                     )
                 }
 
