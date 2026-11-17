@@ -170,18 +170,7 @@ Siguiendo las mejores prácticas de la industria y la rúbrica de seguridad:
 
 ---
 
-## 8. Planificación Ágil (Trello) y Control de Versiones (GitHub)
-
-El ciclo de desarrollo se gestionó mediante metodología Scrum en 16 Sprints:
-* **Tablero Trello (Enlace Conceptual):** Organización en columnas *Backlog*, *En Curso*, *Testing Unitario & MockK*, y *Hecho / Release*.
-* **Estrategia de Ramas en Git:**
-  * `main`: Código en producción, firmado y listo para entrega.
-  * `release/ea4-v1.0`: Rama de estabilización, auditoría de cobertura JaCoCo y cierre de APK.
-  * `feature/*`: Ramas temáticas (`feature/semaforo-seguridad`, `feature/bitacora-post-dive`, `feature/offline-workmanager`, `feature/spring-boot-rest`).
-
----
-
-## 9. Instrucciones de Despliegue, Compilación y Pruebas
+## 8. Instrucciones de Despliegue, Compilación y Pruebas
 
 ### 1. Iniciar el Backend Spring Boot 3
 ```bash
@@ -210,21 +199,3 @@ cd backend-springboot
 ```
 
 ---
-
-## 10. Matriz de Cumplimiento de Rúbrica (Evaluación Parcial 4)
-
-| Indicador de Evaluación | Ponderación | Aspecto Clave Evaluado | Implementación en AquaCheck |
-| :--- | :---: | :--- | :--- |
-| **IE 3.1.1** | **15%** | Arquitectura Offline-First y Almacenamiento Local. | Room SQLite (6 entidades), DataStore Preferences (sesión en alta mar) y WorkManager (`SyncWorker`) con reintentos exponenciales. |
-| **IE 3.1.2** | **15%** | Integración de Servicios Web RESTful con Retrofit. | Conexión tipada mediante Retrofit + OkHttp con microservicio Spring Boot 3 propio y DTOs de auditoría forense. |
-| **IE 3.1.3** | **15%** | Consumo de API Externa Pública Relevante. | Telemetría oceanográfica y meteorológica en vivo mediante Open-Meteo Marine & Weather API para Puerto Montt / Seno de Reloncaví. |
-| **IE 3.1.4** | **15%** | Backend y Microservicios con OpenAPI / Swagger. | Microservicio Spring Boot 3 (`backend-springboot`), validación server-side en `SafetyValidationService`, base H2 y Swagger UI en `/swagger-ui.html`. |
-| **IE 3.2.1** | **15%** | Suite de Pruebas Unitarias (>90%) y UI Testing. | 58 pruebas unitarias con JUnit 4 y MockK (>90% cobertura de dominio/repositorio, reporte JaCoCo) y Compose UI Test (`ChecklistCriticalBlockUiTest.kt`). |
-| **IE 3.2.2** | **15%** | Despliegue Seguro, Firma APK y Git Workflow. | Firma digital dinámica mediante `keystore.properties.template`, exclusión en `.gitignore`, Trello y flujo de ramas. |
-| **Actitudinal** | **10%** | Rigor técnico, documentación y defensa en vivo. | KDoc en español, guía oral en [`ENTRENADOR_DEFENSA_EA4.md`](ENTRENADOR_DEFENSA_EA4.md) y arquitectura Full-Stack sólida. |
-
----
-
-## 📄 Licencia y Derechos
-
-Proyecto desarrollado para la evaluación final **EA4** de la asignatura **DSY1105** en **Duoc UC**. Propiedad intelectual del equipo de desarrollo **CriticalCode 4** en colaboración técnica con problemáticas reales de la industria acuícola (**AquaChile / DIRECTEMAR**).
