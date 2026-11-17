@@ -7,7 +7,11 @@ import com.example.aquacheck.model.local.dao.ImmersionPlanDao
 import com.example.aquacheck.model.local.dao.TemplateDao
 import com.example.aquacheck.model.local.dao.TemplateItemDao
 import com.example.aquacheck.model.local.dao.UserDao
+import com.example.aquacheck.model.local.dao.PostDiveLogDao
+import com.example.aquacheck.model.local.dao.SafetyAlertDao
 import com.example.aquacheck.model.local.entities.CriticalEquipmentType
+import com.example.aquacheck.model.local.entities.PostDiveLog
+import com.example.aquacheck.model.local.entities.SafetyAlert
 import com.example.aquacheck.model.local.entities.ImmersionLevel
 import com.example.aquacheck.model.local.entities.ImmersionPlan
 import com.example.aquacheck.model.local.entities.ImmersionStatus
@@ -32,12 +36,14 @@ import com.example.aquacheck.model.local.entities.UserRole
 class AquaCheckRepository(private val db: AquaCheckDatabase) {
 
     // ─── Exposición de DAOs ───────────────────────────────────────────────────
-    val userDao: UserDao               = db.userDao()
-    val templateDao: TemplateDao       = db.templateDao()
-    val templateItemDao: TemplateItemDao = db.templateItemDao()
-    val immersionPlanDao: ImmersionPlanDao = db.immersionPlanDao()
+    val userDao: UserDao                       = db.userDao()
+    val templateDao: TemplateDao               = db.templateDao()
+    val templateItemDao: TemplateItemDao       = db.templateItemDao()
+    val immersionPlanDao: ImmersionPlanDao     = db.immersionPlanDao()
     val checklistRecordDao: ChecklistRecordDao = db.checklistRecordDao()
     val checklistAnswerDao: ChecklistAnswerDao = db.checklistAnswerDao()
+    val postDiveLogDao: PostDiveLogDao         = db.postDiveLogDao()
+    val safetyAlertDao: SafetyAlertDao         = db.safetyAlertDao()
 
     // ─── Operaciones de Autenticación y RRHH ───────────────────────────────────
 
@@ -85,6 +91,7 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
 
         if (immersionPlanDao.count() == 0) {
             insertMockImmersionPlans(templateIds)
+            insertMockPostDiveAndAlerts()
         }
     }
 
@@ -387,6 +394,45 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
                     diverIds             = "1",
                     standbyDiverId       = 2
                 )
+            )
+        )
+    }
+
+    /**
+     * Siembra registros demostrativos de Bitácora Post-Inmersión y Alertas Hiperbáricas
+     * para verificar en vivo el comportamiento de los límites 24/9 m/min y la trazabilidad inborrable.
+     */
+    private suspend fun insertMockPostDiveAndAlerts() {
+        // Bitácora de la inmersión finalizada (Plan 3 - Cosecha Jaula 5)
+        postDiveLogDao.insert(
+            PostDiveLog(
+                id                   = 1,
+                immersionPlanId      = 3,
+                diverId              = 1,
+                diverName            = "Carlos Mendoza (RUT: 16.421.905-2)",
+                recordedBySupervisor = "Juan Pérez (Supervisor de Buceo)",
+                timestamp            = System.currentTimeMillis() - 86400000L, // Ayer
+                maxDepthMeters       = 28.5,
+                bottomTimeMinutes    = 35,
+                maxDescentSpeedMMin  = 18.2, // Seguro (< 24)
+                maxAscentSpeedMMin   = 12.4, // VIOLACIÓN (> 9 m/min)
+                dataSource           = "DISPOSITIVO_CENSUS",
+                observations         = "Ascenso rápido registrado por computador Census en los últimos 10 metros.",
+                hasSpeedViolation    = true
+            )
+        )
+
+        // Alerta inborrable notificada automáticamente al Jefe de Centro
+        safetyAlertDao.insert(
+            SafetyAlert(
+                id                  = 1,
+                immersionPlanId     = 3,
+                alertType           = "EXCESO_VELOCIDAD_ASCENSO",
+                severity            = "CRITICA",
+                message             = "Velocidad de ascenso registrada de 12.4 m/min superó el límite crítico de 9.0 m/min (+3.4 m/min). Buzo: Carlos Mendoza en Jaula 5.",
+                createdAtTimestamp  = System.currentTimeMillis() - 86350000L,
+                responsibleUser     = "Juan Pérez (Supervisor de Buceo)",
+                reviewStatus        = "PENDIENTE_REVISION"
             )
         )
     }

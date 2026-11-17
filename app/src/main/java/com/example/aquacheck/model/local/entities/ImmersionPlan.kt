@@ -58,7 +58,9 @@ data class ImmersionPlan(
     val status: ImmersionStatus,
     val supervisorId: Int? = null,
     val diverIds: String = "",
-    val standbyDiverId: Int? = null
+    val standbyDiverId: Int? = null,
+    val syncStatus: String = "PENDING_SYNC",
+    val operationUuid: String = java.util.UUID.randomUUID().toString()
 ) : java.io.Serializable
 
 /**

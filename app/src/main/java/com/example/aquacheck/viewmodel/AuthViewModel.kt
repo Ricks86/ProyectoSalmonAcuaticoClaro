@@ -3,25 +3,31 @@ package com.example.aquacheck.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.aquacheck.data.preferences.SessionPreferences
 import com.example.aquacheck.model.local.entities.User
 import com.example.aquacheck.model.repository.AquaCheckRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * ViewModel responsable del estado de autenticación y control de acceso en AquaCheck.
+ * ViewModel responsable del estado de autenticación, control de acceso y persistencia de sesión segura.
  *
- * Implementa validación real de credenciales (correo corporativo y contraseña)
- * contra la base de datos Room, manteniendo a su vez un selector de usuarios
- * de prueba para agilizar demostraciones pedagógicas y defensas de proyecto.
+ * Utiliza Jetpack DataStore ([SessionPreferences]) para retener las credenciales del usuario
+ * en almacenamiento interno seguro, evitando que los buzos o supervisores en faenas marítimas
+ * tengan que autenticarse nuevamente si el terminal se apaga o reinicia en alta mar.
  *
  * @param repository Repositorio central de datos de AquaCheck.
+ * @param sessionPreferences Gestor de sesión persistente con DataStore Preferences.
  */
-class AuthViewModel(private val repository: AquaCheckRepository) : ViewModel() {
+class AuthViewModel(
+    private val repository: AquaCheckRepository,
+    private val sessionPreferences: SessionPreferences
+) : ViewModel() {
 
     /**
      * Lista reactiva de todos los usuarios registrados en el sistema.
@@ -40,6 +46,12 @@ class AuthViewModel(private val repository: AquaCheckRepository) : ViewModel() {
     val loggedInUser: StateFlow<User?> = _loggedInUser.asStateFlow()
 
     /**
+     * Indica si ya se verificó la sesión previa persistida en DataStore al arrancar la app.
+     */
+    private val _isSessionRestored = MutableStateFlow(false)
+    val isSessionRestored: StateFlow<Boolean> = _isSessionRestored.asStateFlow()
+
+    /**
      * Mensaje de error resultante del intento de autenticación (credenciales inválidas, etc.).
      */
     private val _loginError = MutableStateFlow<String?>(null)
@@ -52,14 +64,25 @@ class AuthViewModel(private val repository: AquaCheckRepository) : ViewModel() {
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
     init {
-        // Asegura la siembra de datos iniciales en la base de datos local
         viewModelScope.launch {
+            // 1. Asegurar la siembra de datos iniciales en Room
             repository.populateInitialData()
+
+            // 2. Restaurar sesión persistida desde DataStore si existe
+            val savedSession = sessionPreferences.userSession.firstOrNull()
+            if (savedSession != null) {
+                val user = repository.userDao.getById(savedSession.userId)
+                if (user != null) {
+                    _loggedInUser.value = user
+                }
+            }
+            _isSessionRestored.value = true
         }
     }
 
     /**
      * Intenta autenticar un usuario mediante su correo institucional y contraseña.
+     * Al tener éxito, persiste la sesión en DataStore.
      *
      * @param email Correo electrónico corporativo (@aquachile.cl).
      * @param password Contraseña de acceso.
@@ -82,6 +105,7 @@ class AuthViewModel(private val repository: AquaCheckRepository) : ViewModel() {
                 if (user != null) {
                     _loggedInUser.value = user
                     _loginError.value = null
+                    sessionPreferences.saveUserSession(user)
                     onSuccess()
                 } else {
                     _loginError.value = "Credenciales incorrectas. Verifique correo corporativo y contraseña."
@@ -102,6 +126,9 @@ class AuthViewModel(private val repository: AquaCheckRepository) : ViewModel() {
     fun login(user: User) {
         _loginError.value = null
         _loggedInUser.value = user
+        viewModelScope.launch {
+            sessionPreferences.saveUserSession(user)
+        }
     }
 
     /**
@@ -112,23 +139,29 @@ class AuthViewModel(private val repository: AquaCheckRepository) : ViewModel() {
     }
 
     /**
-     * Cierra la sesión activa en el dispositivo.
+     * Cierra la sesión activa en el dispositivo y limpia DataStore.
      */
     fun logout() {
         _loggedInUser.value = null
         _loginError.value = null
+        viewModelScope.launch {
+            sessionPreferences.clearSession()
+        }
     }
 
     // ─── Factory ─────────────────────────────────────────────────────────────
 
     /**
-     * Fábrica para inyectar [AquaCheckRepository] en [AuthViewModel].
+     * Fábrica para inyectar [AquaCheckRepository] y [SessionPreferences] en [AuthViewModel].
      */
-    class Factory(private val repository: AquaCheckRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val repository: AquaCheckRepository,
+        private val sessionPreferences: SessionPreferences
+    ) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             if (modelClass.isAssignableFrom(AuthViewModel::class.java)) {
                 @Suppress("UNCHECKED_CAST")
-                return AuthViewModel(repository) as T
+                return AuthViewModel(repository, sessionPreferences) as T
             }
             throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }

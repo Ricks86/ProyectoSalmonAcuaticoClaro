@@ -48,11 +48,11 @@ class SafetyTrafficLightEngineTest {
     private val warningItem = TemplateItem(
         id = 102,
         templateId = 1,
-        questionText = "Inspección de aletas y sujeciones",
+        questionText = "Inspección de linterna y accesorios secundarios",
         requiresPhoto = false,
         requiresObservation = true,
         importanceLevel = ImportanceLevel.ALERTA_AMARILLA,
-        equipmentType = CriticalEquipmentType.ALETAS
+        equipmentType = CriticalEquipmentType.NONE
     )
 
     @Before
@@ -288,7 +288,7 @@ class SafetyTrafficLightEngineTest {
                 itemId = warningItem.id,
                 status = AnswerStatus.OBSERVACION,
                 hasPhoto = false,
-                observation = "Correa de aleta izquierda ligeramente desgastada"
+                observation = "Batería de linterna baja"
             )
         )
 
@@ -300,6 +300,68 @@ class SafetyTrafficLightEngineTest {
 
         assertEquals(TrafficLightColor.AMARILLO, result.color)
         assertFalse(result.isApprovalBlocked)
-        assertTrue(result.reasons.any { it.contains("Alerta en 'Inspección de aletas") })
+        assertTrue(result.reasons.any { it.contains("Alerta en 'Inspección de linterna") })
+    }
+
+    @Test
+    fun `cuando falta foto de cualquiera de los 4 equipos obligatorios de zarpe el semaforo bloquea en ROJO`() {
+        val censusItem = TemplateItem(
+            id = 201,
+            templateId = 1,
+            questionText = "Computador y telemetría Dispositivo Census operativo",
+            requiresPhoto = true,
+            importanceLevel = ImportanceLevel.CRITICO_BLOQUEANTE,
+            equipmentType = CriticalEquipmentType.DISPOSITIVO_CENSUS
+        )
+
+        // Sin foto adjunta
+        val answers = mapOf(
+            censusItem.id to SafetyAnswerInput(
+                itemId = censusItem.id,
+                status = AnswerStatus.APROBADO,
+                hasPhoto = false
+            )
+        )
+
+        val result = engine.evaluateSafety(
+            divers = listOf(validDiver),
+            items = listOf(censusItem),
+            answers = answers
+        )
+
+        assertEquals(TrafficLightColor.ROJO, result.color)
+        assertTrue(result.isApprovalBlocked)
+        assertTrue(result.reasons.any { it.contains("Falta fotografía obligatoria de zarpe para equipo crítico: DISPOSITIVO CENSUS") })
+    }
+
+    @Test
+    fun `cuando equipo critico de zarpe no cumple se bloquea el zarpe en ROJO`() {
+        val compressorFilterItem = TemplateItem(
+            id = 202,
+            templateId = 1,
+            questionText = "Inspección de filtros de compresor de superficie",
+            requiresPhoto = true,
+            importanceLevel = ImportanceLevel.CRITICO_BLOQUEANTE,
+            equipmentType = CriticalEquipmentType.FILTROS_COMPRESOR
+        )
+
+        val answers = mapOf(
+            compressorFilterItem.id to SafetyAnswerInput(
+                itemId = compressorFilterItem.id,
+                status = AnswerStatus.RECHAZADO,
+                hasPhoto = true,
+                observation = "Filtro coalescente saturado con presencia de emulsión"
+            )
+        )
+
+        val result = engine.evaluateSafety(
+            divers = listOf(validDiver),
+            items = listOf(compressorFilterItem),
+            answers = answers
+        )
+
+        assertEquals(TrafficLightColor.ROJO, result.color)
+        assertTrue(result.isApprovalBlocked)
+        assertTrue(result.reasons.any { it.contains("FILTROS COMPRESOR se encuentra RECHAZADO") })
     }
 }

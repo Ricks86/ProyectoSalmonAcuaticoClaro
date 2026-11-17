@@ -3,11 +3,13 @@ package com.example.aquacheck.view.screens
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,14 +17,25 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.example.aquacheck.model.domain.TrafficLightColor
 import com.example.aquacheck.model.domain.TrafficLightEvaluation
+import com.example.aquacheck.model.local.entities.CriticalEquipmentType
+import com.example.aquacheck.utils.EvidenceFileManager
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -121,8 +134,11 @@ fun ChecklistItemCard(
     item               : TemplateItem,
     draft              : DraftAnswer?,
     fieldColors        : TextFieldColors = aquaTextFieldColors(),
+    planId             : Int = 0,
+    supervisorName     : String = "Supervisor de Turno",
     onStatusSelect     : (AnswerStatus) -> Unit,
     onObservationChange: (String) -> Unit,
+    onBaselineNotesChange: (String) -> Unit = {},
     onPickPhoto        : () -> Unit,
     onTakePhoto        : () -> Unit
 ) {
@@ -380,8 +396,309 @@ fun ChecklistItemCard(
                     }
                 }
             }
+
+            // ── Comparador Visual con Línea Base (Equipos Críticos Sprint 12) ──
+            val isCriticalEquipment = item.equipmentType != CriticalEquipmentType.NONE || item.baselineImageUri != null
+            if (isCriticalEquipment) {
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                Spacer(Modifier.height(8.dp))
+
+                var isExpanded by remember { mutableStateOf(false) }
+
+                Surface(
+                    onClick = { isExpanded = !isExpanded },
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Compare,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Comparar con Línea Base (Inspección Previa)",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Icon(
+                            imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                if (isExpanded) {
+                    Spacer(Modifier.height(8.dp))
+                    BaselineComparisonCard(
+                        item = item,
+                        draft = draft,
+                        planId = planId,
+                        supervisorName = supervisorName,
+                        fieldColors = fieldColors,
+                        onBaselineNotesChange = onBaselineNotesChange
+                    )
+                }
+            }
         }
     }
+}
+
+// ─── Comparador Visual Lado a Lado de Línea Base (Sprint 12) ──────────────────
+
+/**
+ * Componente que muestra en formato lado a lado la referencia de línea base técnica
+ * frente a la evidencia fotográfica capturada en terreno antes del zarpe.
+ */
+@Composable
+fun BaselineComparisonCard(
+    item: TemplateItem,
+    draft: DraftAnswer?,
+    planId: Int,
+    supervisorName: String,
+    fieldColors: TextFieldColors,
+    onBaselineNotesChange: (String) -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val savedBitmap = remember(draft?.mockImageUri) {
+        draft?.mockImageUri?.let { path ->
+            EvidenceFileManager.loadBitmapFromFile(path)
+        }
+    }
+    val actualBitmap = draft?.photoBitmap ?: savedBitmap
+
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                text = "🔎 Comparación Técnica de Conformidad (Zarpe)",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(8.dp))
+
+            // Fila lado a lado (2 Columnas)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Columna 1: Referencia Línea Base
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
+                        .padding(8.dp)
+                ) {
+                    Text(
+                        text = "1. Línea Base (Fábrica)",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(6.dp))
+
+                    EquipmentVectorIllustration(
+                        equipmentType = item.equipmentType,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(90.dp)
+                    )
+
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = getBaselineSpecs(item.equipmentType),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = androidx.compose.ui.unit.TextUnit(10f, androidx.compose.ui.unit.TextUnitType.Sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                // Columna 2: Evidencia Actual de Zarpe
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
+                        .padding(8.dp)
+                ) {
+                    Text(
+                        text = "2. Zarpe Actual",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (actualBitmap != null) MaterialTheme.aquaColors.success else MaterialTheme.colorScheme.error
+                    )
+                    Spacer(Modifier.height(6.dp))
+
+                    if (actualBitmap != null) {
+                        Image(
+                            bitmap = actualBitmap.asImageBitmap(),
+                            contentDescription = "Evidencia en terreno",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(90.dp)
+                                .clip(RoundedCornerShape(6.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(90.dp),
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "Sin foto de zarpe",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(6.dp))
+                    // Metadatos Forenses Impresos
+                    Text(
+                        text = "Faena: #$planId • Eq: ${item.equipmentType.name.replace("_", " ")}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = androidx.compose.ui.unit.TextUnit(9.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Resp: $supervisorName",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = androidx.compose.ui.unit.TextUnit(9.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Campo para notas de comparación de línea base
+            OutlinedTextField(
+                value = draft?.baselineComparisonNotes ?: "",
+                onValueChange = onBaselineNotesChange,
+                label = { Text("Observaciones / Desviaciones frente a Línea Base") },
+                placeholder = { Text("Ej: Desgaste superficial menor en protector; manómetro concuerda con calibración...") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = false,
+                maxLines = 2,
+                colors = fieldColors
+            )
+        }
+    }
+}
+
+/**
+ * Representación técnica vectorial local de un equipo crítico en estado óptimo.
+ */
+@Composable
+fun EquipmentVectorIllustration(
+    equipmentType: CriticalEquipmentType,
+    modifier: Modifier = Modifier
+) {
+    val (icon, label, bgColor) = when (equipmentType) {
+        CriticalEquipmentType.MALETA_AIRE -> Triple(
+            Icons.Default.Air,
+            "Maleta Suministro Aire",
+            MaterialTheme.colorScheme.secondaryContainer
+        )
+        CriticalEquipmentType.FILTROS_COMPRESOR -> Triple(
+            Icons.Default.Build,
+            "Filtros Coalescentes",
+            MaterialTheme.colorScheme.secondaryContainer
+        )
+        CriticalEquipmentType.ALETAS -> Triple(
+            Icons.Default.Speed,
+            "Aletas y Sujeciones",
+            MaterialTheme.colorScheme.secondaryContainer
+        )
+        CriticalEquipmentType.DISPOSITIVO_CENSUS -> Triple(
+            Icons.Default.Speed,
+            "Computador Census",
+            MaterialTheme.colorScheme.secondaryContainer
+        )
+        else -> Triple(
+            Icons.Default.CheckCircle,
+            "Equipo Estándar",
+            MaterialTheme.colorScheme.surfaceVariant
+        )
+    }
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(6.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(32.dp)
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "✓ ESTADO ÓPTIMO",
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = androidx.compose.ui.unit.TextUnit(9f, androidx.compose.ui.unit.TextUnitType.Sp),
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.aquaColors.success
+            )
+        }
+    }
+}
+
+private fun getBaselineSpecs(equipmentType: CriticalEquipmentType): String = when (equipmentType) {
+    CriticalEquipmentType.MALETA_AIRE ->
+        "Presión de reserva: 200-220 bar. Manómetros certificados. Sellos O-Ring sin cortes."
+    CriticalEquipmentType.FILTROS_COMPRESOR ->
+        "Filtro desecante activo. Sin condensación visible. Válvula de alivio operativa."
+    CriticalEquipmentType.ALETAS ->
+        "Pala de polímero íntegra. Tiras elásticas y hebillas de zafado rápido conformes."
+    CriticalEquipmentType.DISPOSITIVO_CENSUS ->
+        "Batería > 80%. Registro de 1 muestra/segundo habilitado. Límite de alarma: 9 m/min."
+    else ->
+        "Equipo verificado conforme a directiva técnica DIRECTEMAR."
 }
 
 // ─── Tarjeta de Certificación y Declaración Jurada DIRECTEMAR ─────────────────

@@ -165,6 +165,30 @@ class SafetyTrafficLightEngine {
                 }
             }
 
+            // ---------------------------------------------------------
+            // 2.1 Regla Obligatoria EA4: Equipos Críticos de Zarpe
+            // (Maleta de aire, Filtros del compresor, Aletas y Dispositivo Census)
+            // ---------------------------------------------------------
+            val isMandatoryDepartureEquipment = item.equipmentType in setOf(
+                com.example.aquacheck.model.local.entities.CriticalEquipmentType.MALETA_AIRE,
+                com.example.aquacheck.model.local.entities.CriticalEquipmentType.FILTROS_COMPRESOR,
+                com.example.aquacheck.model.local.entities.CriticalEquipmentType.ALETAS,
+                com.example.aquacheck.model.local.entities.CriticalEquipmentType.DISPOSITIVO_CENSUS
+            )
+
+            if (isMandatoryDepartureEquipment) {
+                if (!answer.hasPhoto) {
+                    blockingReasons.add(
+                        "Falta fotografía obligatoria de zarpe para equipo crítico: ${item.equipmentType.name.replace("_", " ")} ('${item.questionText}')."
+                    )
+                }
+                if (answer.status == AnswerStatus.RECHAZADO) {
+                    blockingReasons.add(
+                        "Equipo crítico de zarpe ${item.equipmentType.name.replace("_", " ")} se encuentra RECHAZADO ('No Cumple'). Zarpe bloqueado."
+                    )
+                }
+            }
+
             // Exigencia de Foto Obligatoria configurada por RRHH/Prevención
             if (item.requiresPhoto && !answer.hasPhoto && answer.status != AnswerStatus.APROBADO) {
                 if (item.importanceLevel == ImportanceLevel.CRITICO_BLOQUEANTE) {

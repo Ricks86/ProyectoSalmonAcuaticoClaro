@@ -45,7 +45,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.platform.LocalContext
 import com.example.aquacheck.model.domain.TrafficLightEvaluation
+import com.example.aquacheck.utils.EvidenceFileManager
 import com.example.aquacheck.model.local.entities.AnswerStatus
 import com.example.aquacheck.model.local.entities.ChecklistType
 import com.example.aquacheck.model.local.entities.ImmersionPlan
@@ -101,25 +103,30 @@ fun ChecklistScreen(
     val validationError        by viewModel.validationErrorMessage.collectAsState()
     val trafficLightEvaluation by viewModel.trafficLightEvaluation.collectAsState()
 
+    val context = LocalContext.current
     var currentMediaItemId by remember { mutableStateOf<Int?>(null) }
 
-    // ── Recurso Nativo 2A: Selector de imágenes nativo de Android (Photo Picker) ──
+    // ── Recurso Nativo 2A: Selector de imágenes nativo de Android (Photo Picker) con persistencia física ──
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         val itemId = currentMediaItemId
         if (uri != null && itemId != null) {
-            viewModel.setPhotoUri(itemId, uri.toString())
+            val eqCode = items.find { it.id == itemId }?.equipmentType?.name ?: "EQUIPO"
+            val savedPath = EvidenceFileManager.saveUriEvidence(context, uri, planId, eqCode)
+            viewModel.setPhotoUri(itemId, savedPath ?: uri.toString())
         }
     }
 
-    // ── Recurso Nativo 2B: Captura rápida de cámara (TakePicturePreview) ──────────
+    // ── Recurso Nativo 2B: Captura rápida de cámara (TakePicturePreview) con persistencia en disco ──
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicturePreview()
     ) { bitmap: Bitmap? ->
         val itemId = currentMediaItemId
         if (bitmap != null && itemId != null) {
-            viewModel.setPhotoBitmap(itemId, bitmap)
+            val eqCode = items.find { it.id == itemId }?.equipmentType?.name ?: "EQUIPO"
+            val savedPath = EvidenceFileManager.saveBitmapEvidence(context, bitmap, planId, eqCode)
+            viewModel.setPhotoBitmap(itemId, bitmap, savedPath)
         }
     }
 
@@ -179,6 +186,7 @@ fun ChecklistScreen(
         trafficLightEvaluation      = trafficLightEvaluation,
         onUpdateAnswer              = { itemId, status -> viewModel.updateAnswer(itemId, status) },
         onObservationChange         = { itemId, text -> viewModel.setObservation(itemId, text) },
+        onBaselineNotesChange       = { itemId, text -> viewModel.setBaselineComparisonNotes(itemId, text) },
         onResponsibilityChange      = { accepted -> viewModel.setResponsibilityAccepted(accepted) },
         onPickPhoto                 = { itemId ->
             currentMediaItemId = itemId
@@ -214,6 +222,7 @@ fun ChecklistContent(
     trafficLightEvaluation : TrafficLightEvaluation? = null,
     onUpdateAnswer         : (itemId: Int, status: AnswerStatus) -> Unit,
     onObservationChange    : (itemId: Int, text: String) -> Unit = { _, _ -> },
+    onBaselineNotesChange  : (itemId: Int, text: String) -> Unit = { _, _ -> },
     onResponsibilityChange : (Boolean) -> Unit = {},
     onPickPhoto            : (itemId: Int) -> Unit,
     onTakePhoto            : (itemId: Int) -> Unit,
@@ -314,14 +323,17 @@ fun ChecklistContent(
             itemsIndexed(items) { index, item ->
                 val draft = answers[item.id]
                 ChecklistItemCard(
-                    index               = index + 1,
-                    item                = item,
-                    draft               = draft,
-                    fieldColors         = fieldColors,
-                    onStatusSelect      = { status -> onUpdateAnswer(item.id, status) },
-                    onObservationChange = { text -> onObservationChange(item.id, text) },
-                    onPickPhoto         = { onPickPhoto(item.id) },
-                    onTakePhoto         = { onTakePhoto(item.id) }
+                    index                 = index + 1,
+                    item                  = item,
+                    draft                 = draft,
+                    fieldColors           = fieldColors,
+                    planId                = plan.id,
+                    supervisorName        = supervisorSignature,
+                    onStatusSelect        = { status -> onUpdateAnswer(item.id, status) },
+                    onObservationChange   = { text -> onObservationChange(item.id, text) },
+                    onBaselineNotesChange = { text -> onBaselineNotesChange(item.id, text) },
+                    onPickPhoto           = { onPickPhoto(item.id) },
+                    onTakePhoto           = { onTakePhoto(item.id) }
                 )
             }
 

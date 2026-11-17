@@ -12,6 +12,7 @@ import com.example.aquacheck.model.local.entities.AnswerStatus
 import com.example.aquacheck.model.local.entities.ChecklistAnswer
 import com.example.aquacheck.model.local.entities.ChecklistRecord
 import com.example.aquacheck.model.local.entities.ChecklistType
+import com.example.aquacheck.model.local.entities.CriticalEquipmentType
 import com.example.aquacheck.model.local.entities.ImmersionPlan
 import com.example.aquacheck.model.local.entities.ImmersionStatus
 import com.example.aquacheck.model.local.entities.TemplateItem
@@ -226,24 +227,36 @@ class ChecklistViewModel(
         _answers.value = _answers.value.toMutableMap().apply {
             val current = this[itemId] ?: DraftAnswer(itemId)
             this[itemId] = current.copy(
-                mockImageUri     = uri,
-                photoBitmap      = null,
-                observationError = null
+                mockImageUri        = uri,
+                photoBitmap         = null,
+                observationError    = null,
+                capturedAtTimestamp = System.currentTimeMillis()
             )
         }
     }
 
     /**
-     * Asocia un Bitmap en memoria capturado con la cámara rápida (TakePicturePreview).
+     * Asocia un Bitmap en memoria capturado con la cámara y su ruta persistente en disco.
      */
-    fun setPhotoBitmap(itemId: Int, bitmap: Bitmap) {
+    fun setPhotoBitmap(itemId: Int, bitmap: Bitmap, persistedFilePath: String? = null) {
         _answers.value = _answers.value.toMutableMap().apply {
             val current = this[itemId] ?: DraftAnswer(itemId)
             this[itemId] = current.copy(
-                mockImageUri     = "camera_capture_${System.currentTimeMillis()}.jpg",
-                photoBitmap      = bitmap,
-                observationError = null
+                mockImageUri        = persistedFilePath ?: "camera_capture_${System.currentTimeMillis()}.jpg",
+                photoBitmap         = bitmap,
+                observationError    = null,
+                capturedAtTimestamp = System.currentTimeMillis()
             )
+        }
+    }
+
+    /**
+     * Registra notas u observaciones de comparación con la línea base de referencia técnica.
+     */
+    fun setBaselineComparisonNotes(itemId: Int, notes: String) {
+        _answers.value = _answers.value.toMutableMap().apply {
+            val current = this[itemId] ?: DraftAnswer(itemId)
+            this[itemId] = current.copy(baselineComparisonNotes = notes)
         }
     }
 
@@ -391,13 +404,19 @@ class ChecklistViewModel(
                 )
             )
 
-            // 2. Transformar respuestas a entidades definitivas
+            // 2. Transformar respuestas a entidades definitivas con metadatos forenses
             val finalAnswers = _answers.value.values.map { draft ->
+                val item = _items.value.find { it.id == draft.itemId }
                 ChecklistAnswer(
-                    recordId        = recordId.toInt(),
-                    templateItemId  = draft.itemId,
-                    status          = draft.status ?: AnswerStatus.OBSERVACION,
-                    mockImageUri    = draft.mockImageUri ?: draft.observation.ifBlank { null }
+                    recordId                = recordId.toInt(),
+                    templateItemId          = draft.itemId,
+                    status                  = draft.status ?: AnswerStatus.OBSERVACION,
+                    mockImageUri            = draft.mockImageUri ?: draft.observation.ifBlank { null },
+                    planId                  = planId,
+                    equipmentType           = item?.equipmentType ?: CriticalEquipmentType.NONE,
+                    capturedAtTimestamp     = if (draft.capturedAtTimestamp > 0) draft.capturedAtTimestamp else System.currentTimeMillis(),
+                    responsibleUserName     = "${loggedInUser.name} (${loggedInUser.role.displayName()})",
+                    baselineComparisonNotes = draft.baselineComparisonNotes
                 )
             }
             repository.checklistAnswerDao.insertAll(finalAnswers)
@@ -454,10 +473,12 @@ class ChecklistViewModel(
  * @property observationError Mensaje de error visual si falta foto u observación.
  */
 data class DraftAnswer(
-    val itemId          : Int,
-    val status          : AnswerStatus? = null,
-    val mockImageUri    : String?       = null,
-    val photoBitmap     : Bitmap?       = null,
-    val observation     : String        = "",
-    val observationError: String?       = null
+    val itemId                  : Int,
+    val status                  : AnswerStatus? = null,
+    val mockImageUri            : String?       = null,
+    val photoBitmap             : Bitmap?       = null,
+    val observation             : String        = "",
+    val observationError        : String?       = null,
+    val baselineComparisonNotes : String        = "",
+    val capturedAtTimestamp     : Long          = 0L
 )

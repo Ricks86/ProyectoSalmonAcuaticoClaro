@@ -1,5 +1,6 @@
 package com.example.aquacheck.view.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,15 +20,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -69,6 +77,11 @@ import com.example.aquacheck.viewmodel.DashboardViewModel
  * @param loggedInUser Usuario autenticado actualmente.
  * @param paddingValues Márgenes proporcionados por el Scaffold global.
  * @param onNavigateToChecklist Callback para navegar al checklist de un plan.
+ * @param onNavigateToPostDive Callback para navegar a la bitácora post-inmersión.
+ * @param onNavigateToAlerts Callback para navegar al panel de alertas hiperbáricas.
+ * @param isOfflineSimulated Bandera reactiva de simulación de modo sin conexión (Alta Mar).
+ * @param pendingSyncCount Cantidad de registros locales pendientes de sincronizar con el servidor.
+ * @param onToggleOfflineSimulation Acción para conmutar el estado offline simulado y disparar WorkManager.
  */
 @Composable
 fun DashboardScreen(
@@ -76,6 +89,11 @@ fun DashboardScreen(
     loggedInUser          : User,
     paddingValues         : PaddingValues,
     onNavigateToChecklist : (planId: Int, type: ChecklistType) -> Unit,
+    onNavigateToPostDive  : (planId: Int) -> Unit = {},
+    onNavigateToAlerts    : () -> Unit = {},
+    isOfflineSimulated    : Boolean = false,
+    pendingSyncCount      : Int = 0,
+    onToggleOfflineSimulation: () -> Unit = {},
     modifier              : Modifier = Modifier
 ) {
     val dashboardViewModel: DashboardViewModel = viewModel(
@@ -86,6 +104,7 @@ fun DashboardScreen(
     val activePlans   by dashboardViewModel.activePlans.collectAsState()
     val plannedPlans  by dashboardViewModel.plannedPlans.collectAsState()
     val finishedPlans by dashboardViewModel.finishedPlans.collectAsState()
+    val pendingAlertsCount by repository.safetyAlertDao.observePendingCount().collectAsState(initial = 0)
 
     Box(
         modifier = modifier
@@ -94,27 +113,120 @@ fun DashboardScreen(
     ) {
         if (loggedInUser.role.isDiver()) {
             DiverDashboardContent(
-                user          = loggedInUser,
-                activeCount   = activePlans.size,
-                plannedCount  = plannedPlans.size,
-                finishedCount = finishedPlans.size
+                user                      = loggedInUser,
+                activeCount               = activePlans.size,
+                plannedCount              = plannedPlans.size,
+                finishedCount             = finishedPlans.size,
+                isOfflineSimulated        = isOfflineSimulated,
+                pendingSyncCount          = pendingSyncCount,
+                onToggleOfflineSimulation = onToggleOfflineSimulation
             )
         } else {
             AdminDashboardContent(
-                user                  = loggedInUser,
-                activePlans           = activePlans,
-                plannedPlans          = plannedPlans,
-                finishedPlans         = finishedPlans,
-                complianceRate        = dashboardViewModel.complianceRate,
-                photoCount            = dashboardViewModel.photoEvidenceCount,
-                envConditions         = dashboardViewModel.environmentalConditions,
-                standbyDiver          = dashboardViewModel.standbyDiverStatus,
-                onNavigateToChecklist = onNavigateToChecklist
+                user                      = loggedInUser,
+                activePlans               = activePlans,
+                plannedPlans              = plannedPlans,
+                finishedPlans             = finishedPlans,
+                complianceRate            = dashboardViewModel.complianceRate,
+                photoCount                = dashboardViewModel.photoEvidenceCount,
+                pendingAlertsCount        = pendingAlertsCount,
+                envConditions             = dashboardViewModel.environmentalConditions,
+                standbyDiver              = dashboardViewModel.standbyDiverStatus,
+                onNavigateToChecklist     = onNavigateToChecklist,
+                onNavigateToPostDive      = onNavigateToPostDive,
+                onNavigateToAlerts        = onNavigateToAlerts,
+                isOfflineSimulated        = isOfflineSimulated,
+                pendingSyncCount          = pendingSyncCount,
+                onToggleOfflineSimulation = onToggleOfflineSimulation
             )
         }
     }
 }
 
+
+// ─── Componente: Banner Modo Alta Mar / Sincronización Offline-First ──────────
+
+/**
+ * Banner informativo y conmutador interactivo del "Modo Alta Mar" (Sincronización Offline-First).
+ *
+ * Muestra el estado de la conexión de red (satelital/móvil) en centros acuícolas y el número
+ * de entidades locales pendientes de replicar en la base de datos central de AquaChile.
+ *
+ * @param isOffline `true` si el modo sin conexión está activado (simulado o pérdida de cobertura).
+ * @param pendingCount Cantidad de registros pendientes en la cola de subida.
+ * @param onToggleOffline Callback para alternar el conmutador de simulación offline.
+ */
+@Composable
+fun HighSeasBanner(
+    isOffline: Boolean,
+    pendingCount: Int,
+    onToggleOffline: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isOffline) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isOffline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = if (isOffline) Icons.Default.CloudOff else Icons.Default.CloudDone,
+                    contentDescription = "Estado de Sincronización",
+                    tint = if (isOffline) MaterialTheme.colorScheme.primary else MaterialTheme.aquaColors.success,
+                    modifier = Modifier.size(26.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = if (isOffline) "📡 Modo Alta Mar: Conexión perdida" else "🟢 Conectado con Base AquaChile",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isOffline) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (isOffline) {
+                            "Los cambios se guardarán localmente ($pendingCount pendientes)."
+                        } else {
+                            if (pendingCount > 0) "🔄 Transmitiendo $pendingCount registro(s) pendiente(s)..."
+                            else "Cola de sincronización al día (0 pendientes)."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isOffline) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Switch(
+                checked = isOffline,
+                onCheckedChange = { onToggleOffline() },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = MaterialTheme.colorScheme.primary,
+                    checkedTrackColor = MaterialTheme.colorScheme.primaryContainer,
+                    uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                )
+            )
+        }
+    }
+}
 
 // ─── Vista para el Rol de Buzo (Panel Operativo) ──────────────────────────────
 
@@ -122,17 +234,21 @@ fun DashboardScreen(
  * Vista de Dashboard optimizada para el buzo operativo.
  *
  * Presenta información concisa sobre su turno:
+ * - Banner reactivo de Modo Alta Mar / Sincronización.
  * - Saludo con nombre del buzo.
  * - Grid 2x2 de métricas con el recuento de faenas (En Curso, Programadas, Completadas y Total).
  * - Recordatorio de seguridad marítima (Cero Omisiones).
  */
 @Composable
 fun DiverDashboardContent(
-    user         : User,
-    activeCount  : Int,
-    plannedCount : Int,
-    finishedCount: Int,
-    modifier     : Modifier = Modifier
+    user                      : User,
+    activeCount               : Int,
+    plannedCount              : Int,
+    finishedCount             : Int,
+    isOfflineSimulated        : Boolean = false,
+    pendingSyncCount          : Int = 0,
+    onToggleOfflineSimulation : () -> Unit = {},
+    modifier                  : Modifier = Modifier
 ) {
     Column(
         modifier = modifier
@@ -140,6 +256,15 @@ fun DiverDashboardContent(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 20.dp)
     ) {
+        // Banner de Sincronización / Modo Alta Mar
+        HighSeasBanner(
+            isOffline = isOfflineSimulated,
+            pendingCount = pendingSyncCount,
+            onToggleOffline = onToggleOfflineSimulation
+        )
+
+        Spacer(modifier = Modifier.height(18.dp))
+
         // 1. Encabezado del Buzo
         Text(
             text  = "Bienvenido,",
@@ -254,16 +379,22 @@ fun DiverDashboardContent(
  */
 @Composable
 fun AdminDashboardContent(
-    user                  : User,
-    activePlans           : List<ImmersionPlan>,
-    plannedPlans          : List<ImmersionPlan>,
-    finishedPlans         : List<ImmersionPlan>,
-    complianceRate        : String,
-    photoCount            : Int,
-    envConditions         : DashboardViewModel.EnvironmentalConditions,
-    standbyDiver          : DashboardViewModel.StandbyDiverStatus,
-    onNavigateToChecklist : (planId: Int, type: ChecklistType) -> Unit,
-    modifier              : Modifier = Modifier
+    user                      : User,
+    activePlans               : List<ImmersionPlan>,
+    plannedPlans              : List<ImmersionPlan>,
+    finishedPlans             : List<ImmersionPlan>,
+    complianceRate            : String,
+    photoCount                : Int,
+    pendingAlertsCount        : Int = 0,
+    envConditions             : DashboardViewModel.EnvironmentalConditions,
+    standbyDiver              : DashboardViewModel.StandbyDiverStatus,
+    onNavigateToChecklist     : (planId: Int, type: ChecklistType) -> Unit,
+    onNavigateToPostDive      : (planId: Int) -> Unit = {},
+    onNavigateToAlerts        : () -> Unit = {},
+    isOfflineSimulated        : Boolean = false,
+    pendingSyncCount          : Int = 0,
+    onToggleOfflineSimulation : () -> Unit = {},
+    modifier                  : Modifier = Modifier
 ) {
     Column(
         modifier = modifier
@@ -271,6 +402,15 @@ fun AdminDashboardContent(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 16.dp)
     ) {
+        // Banner de Sincronización / Modo Alta Mar
+        HighSeasBanner(
+            isOffline = isOfflineSimulated,
+            pendingCount = pendingSyncCount,
+            onToggleOffline = onToggleOfflineSimulation
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
         // 1. Encabezado Administrativo
         Surface(
             shape  = RoundedCornerShape(6.dp),
@@ -412,6 +552,44 @@ fun AdminDashboardContent(
             )
         )
 
+        // Banner de Alertas Hiperbáricas Pendientes para el Jefe de Centro
+        if (pendingAlertsCount > 0) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Surface(
+                onClick = onNavigateToAlerts,
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.NotificationsActive,
+                        contentDescription = "Alertas Pendientes",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "⚠️ $pendingAlertsCount Alerta(s) Hiperbárica(s) Inborrable(s)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Text(
+                            text = "Exceso de velocidad registrado por Dispositivo Census. Toque para auditar.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(20.dp))
 
         // 5. Tarjeta Destacada de Acción (CTA)
@@ -497,6 +675,33 @@ fun AdminDashboardContent(
                         fontWeight = FontWeight.ExtraBold,
                         color      = MaterialTheme.colorScheme.onPrimary
                     )
+                }
+
+                // Opción para registrar Bitácora Post-Inmersión y telemetría si la faena está en curso
+                if (targetPlan?.status == ImmersionStatus.EN_CURSO) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { onNavigateToPostDive(targetPlan.id) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Sensors,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Bitácora Post-Inmersión (Census)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }
