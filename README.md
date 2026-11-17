@@ -14,26 +14,30 @@
 
 ## 📑 Tabla de Contenidos
 
-1. [Presentación del Ecosistema Full-Stack](#1-presentación-del-ecosistema-full-stack)
-2. [Arquitectura de Software y Modo Alta Mar (Offline-First)](#2-arquitectura-de-software-y-modo-alta-mar-offline-first)
-3. [Microservicio Backend Spring Boot 3 y Swagger UI](#3-microservicio-backend-spring-boot-3-y-swagger-ui)
-4. [Motor del Semáforo de Seguridad y Bitácora Post-Inmersión](#4-motor-del-semáforo-de-seguridad-y-bitácora-post-inmersión)
-5. [Integración con API Externa Oceanográfica (Open-Meteo)](#5-integración-con-api-externa-oceanográfica-open-meteo)
-6. [Suite Exhaustiva de Pruebas (>90% Cobertura) y Compose UI Test](#6-suite-exhaustiva-de-pruebas-90-cobertura-y-compose-ui-test)
-7. [Firma Digital Segura de APK y Seguridad en Git](#7-firma-digital-segura-de-apk-y-seguridad-en-git)
-8. [Planificación Ágil (Trello) y Control de Versiones (GitHub)](#8-planificación-ágil-trello-y-control-de-versiones-github)
-9. [Instrucciones de Despliegue, Compilación y Pruebas](#9-instrucciones-de-despliegue-compilación-y-pruebas)
-10. [Matriz de Cumplimiento de Rúbrica (Evaluación Parcial 4)](#10-matriz-de-cumplimiento-de-rúbrica-evaluación-parcial-4)
+1. [Información General y Presentación del Ecosistema Full-Stack](#1-información-general-y-presentación-del-ecosistema-full-stack)
+2. [Problemática Territorial VcM y Solución Propuesta](#2-problemática-territorial-vcm-y-solución-propuesta)
+3. [Equipo de Desarrollo y Contexto Académico](#3-equipo-de-desarrollo-y-contexto-académico)
+4. [Funcionalidades Principales del Ecosistema](#4-funcionalidades-principales-del-ecosistema)
+5. [Arquitectura del Software, Patrones de Diseño y Modo Offline-First](#5-arquitectura-del-software-patrones-de-diseño-y-modo-offline-first)
+6. [Microservicio Backend Spring Boot 3 y Swagger UI](#6-microservicio-backend-spring-boot-3-y-swagger-ui)
+7. [Estructuración del Proyecto y Paquetes](#7-estructuración-del-proyecto-y-paquetes)
+8. [Catálogo Detallado de Clases y Módulos Creados](#8-catálogo-detallado-de-clases-y-módulos-creados)
+9. [Recursos Nativos del Dispositivo (Hardware y Sistema Operativo)](#9-recursos-nativos-del-dispositivo-hardware-y-sistema-operativo)
+10. [Suite Exhaustiva de Pruebas (>90% Cobertura) y Compose UI Test](#10-suite-exhaustiva-de-pruebas-90-cobertura-y-compose-ui-test)
+11. [Firma Digital Segura de APK y Seguridad en Git](#11-firma-digital-segura-de-apk-y-seguridad-en-git)
+12. [Instrucciones de Instalación, Despliegue y Pruebas](#12-instrucciones-de-instalación-despliegue-y-pruebas)
+13. [Licencia y Derechos](#13-licencia-y-derechos)
 
 ---
 
-## 1. Presentación del Ecosistema Full-Stack
+## 1. Información General y Presentación del Ecosistema Full-Stack
 
-El buceo en centros de cultivo en fiordos y canales de las regiones de Los Lagos, Aysén y Magallanes exige los más altos estándares de seguridad operativa. La falta de cobertura de telecomunicaciones en alta mar suele provocar desconexión y pérdida de trazabilidad.
+El buceo acuícola en centros de engorde de salmónidos en el sur de Chile (regiones de Los Lagos, Aysén y Magallanes) constituye una faena de **alto riesgo operacional**. Los operarios realizan descensos periódicos para inspección y reparación de mallas loberas, extracción de mortalidad y recambio de redes, sometidos a temperaturas extremas, fuertes corrientes y descompresión hiperbárica. La falta habitual de cobertura de telecomunicaciones en fiordos australes suele provocar desconexión y pérdida de trazabilidad.
 
-AquaCheck resuelve integralmente este desafío mediante un ecosistema distribuido en dos capas:
+**AquaCheck** resuelve integralmente este desafío mediante un ecosistema distribuido en dos capas:
+
 1. **Cliente Móvil Android Nativo (`AquaCheck`):**
-   * UI declarativa en **Jetpack Compose Material 3** con Tema Dual ("Modo Sol ☀️ / Modo Bodega 🌙").
+   * UI declarativa construida en **Jetpack Compose Material 3** con paleta semántica dual ("Modo Sol ☀️ / Modo Bodega 🌙").
    * Persistencia local relacional en **Room SQLite** y sesión segura en **Jetpack DataStore Preferences**.
    * Cola de fondo resiliente con **Jetpack WorkManager** (`SyncWorker`) para sincronización automática cuando el terminal recupera la señal de red.
    * Telemetría ambiental en tiempo real consumiendo la API externa pública de **Open-Meteo Marine**.
@@ -44,9 +48,134 @@ AquaCheck resuelve integralmente este desafío mediante un ecosistema distribuid
 
 ---
 
-## 2. Arquitectura de Software y Modo Alta Mar (Offline-First)
+## 2. Problemática Territorial VcM y Solución Propuesta
 
-El flujo de datos sigue rigurosamente el paradigma **Offline-First**, garantizando que el usuario nunca quede bloqueado por intermitencias de red:
+| Situación Tradicional (Papel) | Solución Digital con AquaCheck |
+| :--- | :--- |
+| **Deterioro Físico:** Planillas expuestas a lluvia, agua salada y salpicaduras en pontones y embarcaciones. | **Almacenamiento Local Seguro:** Base de datos relacional SQLite (Room) resistente a reinicios y pérdida de conectividad. |
+| **Omisiones de Seguridad:** Ítems marcados con firmas vacías, datos ilegibles o checklists incompletos. | **Validación Reactiva 100%:** Bloqueo algorítmico si faltan respuestas, firmas o la Declaración Jurada. |
+| **Suplantación de Firmas:** Cualquier persona podía escribir el nombre de un supervisor ausente. | **Firma Digital Automática:** Extraída de la sesión autenticada (`User.name` + `UserRole.displayName()`). |
+| **Falta de Trazabilidad Rápida:** Horas perdidas buscando archivadores físicos ante inspecciones navales. | **Búsqueda Reactiva Multicriterio:** Filtrado combinado en memoria RAM a 60 FPS con el operador `combine` de Coroutines. |
+
+---
+
+## 3. Equipo de Desarrollo y Contexto Académico
+
+* **Institución:** Duoc UC — Escuela de Informática y Telecomunicaciones
+* **Asignatura:** DSY1105 — Desarrollo de Aplicaciones Móviles
+* **Sección:** 002D
+* **Equipo:** CriticalCode 4
+* **Líder de Proyecto & Desarrollador Principal:** Juan Fernández (Product Owner & Lead Developer)
+* **Caso de Estudio VcM:** Faenas Acuícolas AquaChile — DIRECTEMAR (Armada de Chile)
+
+---
+
+## 4. Funcionalidades Principales del Ecosistema
+
+### 🔐 1. Control de Acceso Basado en Roles (RBAC)
+Autenticación y comportamiento adaptativo según 5 perfiles definidos por la normativa marítima:
+* **Buzo Profesional (`BUZO`):** Vista focalizada en *Mi Turno*, historial propio de descensos y credenciales hiperbáricas.
+* **Buzo de Emergencia (`BUZO_DE_EMERGENCIA`):** Rol de asistencia rápida en superficie en *standby*.
+* **Supervisor de Buceo (`SUPERVISOR`):** Planificación, ejecución/firma de checklists y autorización de inmersión.
+* **Jefe de Centro (`JEFE_DE_CENTRO`):** Supervisión global de jaulas, dotaciones y bitácora del centro.
+* **Prevencionista de Riesgos (`PREVENCIONISTA`):** Creación y fiscalización de plantillas de seguridad y reportes analíticos.
+
+> **Blindaje en Dos Capas:** Además de adaptar dinámicamente el `NavigationBar` y el `ModalNavigationDrawer`, el motor de rutas `AppNavigation.kt` intercepta accesos indebidos en `NavHost` expulsando al usuario con `LaunchedEffect` a su panel autorizado.
+
+### 📝 2. Planificador de Inmersiones con Dotación Dinámica
+* Modelo de formulario inmutable encapsulado en `PlanFormState`.
+* Selector de dotación marítima con chips dinámicos (`InputChip`) y botón para agregar múltiples buzos.
+* Selectores de Fecha y Hora con componentes nativos Material 3.
+* Validación reactiva de 8 reglas de negocio con `isError` y `supportingText` que se limpian al tipear.
+
+### 🚦 3. Motor Automático de Semáforo de Seguridad (`SafetyTrafficLightEngine.kt`)
+Clase de dominio desacoplada que cruza en tiempo real:
+* **Antecedentes Médicos y Académicos:** Edad > 45 años, vigencia de examen preocupacional, IMC < 30 y puntaje de egreso de la Escuela de Calbuco (> 85%).
+* **Equipos Críticos y Evidencia Fotográfica:** Maleta de suministro de aire, filtros del compresor, aletas de buceo y sensor Census con fotografía forense y comparación de línea base.
+* **Bloqueo Infranqueable:** Si el semáforo se torna **ROJO**, el botón de aprobación en `ChecklistScreen` cambia a `"Aprobación Bloqueada (Semáforo Rojo)"` con `enabled = false`.
+
+### ✅ 4. Checklist Digital con Declaración Jurada DIRECTEMAR y Evidencia Fotográfica
+* Gestión de respuestas en borrador mediante `answers: StateFlow<Map<Int, DraftAnswer>>`.
+* Función de orden superior inline `updateDraft()` que optimiza mutaciones atómicas en memoria.
+* Exigencia del 100% de cobertura y justificación obligatoria (mínimo 10 caracteres o fotografía adjunta) ante rechazos.
+* Checkbox de fe de juramento legal de supervisión con persistencia en `ChecklistRecord.responsibilityAccepted`.
+
+### ⏱️ 5. Bitácora Post-Inmersión y Alertas 24/9 m/min (`PostDiveTelemetryValidator.kt`)
+* Supervisa el cumplimiento de los límites fisiológicos de descompresión:
+  * **Velocidad de Descenso:** Máximo **24 m/min**.
+  * **Velocidad de Ascenso:** Límite crítico de **9 m/min** (riesgo de barotrauma y aeroembolia).
+* Toda infracción genera un evento histórico inmutable en `SafetyAlertDao` que no puede ser eliminado por ningún operario.
+
+### 🔍 6. Historial Reactivo, Filtros Combinados y Detalle Forense
+* Pipeline reactivo de 4 flujos en paralelo mediante el operador `combine`:
+  1. `immersionPlanDao.getAll()` (Planes Room)
+  2. `checklistRecordDao.getAll()` (Récords Room)
+  3. `_searchQuery` (Texto de búsqueda libre)
+  4. `_selectedStatusFilter` (Filtro por chips de estado)
+* Filtrado en memoria RAM instantáneo a 60 FPS sin saturar SQLite con consultas adicionales.
+* Diálogo modal de auditoría completa (`HistoryDetailDialog`) con desglose de ítems, veredictos y miniaturas fotográficas.
+
+### 📊 7. Informes Analíticos de Rendimiento y Prevención
+* Cálculo automático de tasas de cumplimiento porcentual.
+* Gráfico de distribución de veredictos (`APROBADO`, `RECHAZADO`, `OBSERVACION`).
+* Ranking Top 3 de ítems con mayor recurrencia de hallazgos críticos para mantenimiento preventivo.
+
+### 🌊 8. Integración con API Externa Oceanográfica (Open-Meteo)
+AquaCheck integra datos meteorológicos y marinos en vivo mediante la API pública de **Open-Meteo**:
+* **Ubicación Geográfica:** Coordenadas de Puerto Montt / Seno de Reloncaví (`-41.48, -72.95`).
+* **Telemetría Consultada:** Temperatura superficial, velocidad y ráfagas de viento a 10m, código meteorológico WMO y altura de ola.
+* **Implementación:** Modelada en [`ExternalMarineWeatherApi.kt`](app/src/main/java/com/example/aquacheck/model/network/ExternalMarineWeatherApi.kt) y consumida reactivamente en el Dashboard sin interferir con las decisiones de seguridad de Room.
+
+---
+
+## 5. Arquitectura del Software, Patrones de Diseño y Modo Offline-First
+
+### Arquitectura en Capas Android (MVVM Estricto y UDF)
+El sistema cliente está construido siguiendo la **Guía Oficial de Arquitectura de Android (Google)**:
+
+```mermaid
+flowchart TD
+    subgraph UI_Layer ["Capa de Presentación (UI Layer - Jetpack Compose)"]
+        direction TB
+        Screens["Screens & Scaffold<br/>(DashboardScreen, PlannerScreen, etc.)"]
+        Components["Componentes Reutilizables SRP<br/>(AquaMetricCard, ProfileHeaderCard, HistoryComponents)"]
+        Screens --> Components
+    end
+
+    subgraph ViewModel_Layer ["Capa de Negocio y Estado (ViewModel Layer)"]
+        direction TB
+        VMs["ViewModels (StateFlow / UDF)<br/>PlannerViewModel, HistoryViewModel, ChecklistViewModel"]
+        StateClasses["UI State Inmutable<br/>(PlanFormState, DraftAnswer, HistoryAuditDetail)"]
+        VMs --> StateClasses
+    end
+
+    subgraph Data_Layer ["Capa de Datos (Data Layer - Single Source of Truth)"]
+        direction TB
+        Repo["AquaCheckRepository<br/>(Punto único de acceso y transacciones)"]
+        DB["AquaCheckDatabase (Room SQLite)<br/>Singleton @Volatile + TypeConverters"]
+        DAOs["6 Data Access Objects (DAOs)<br/>Flow&lt;List&lt;T&gt;&gt; y suspend fun"]
+        Entities["Entidades Relacionales<br/>(User, Plan, Checklist, PostDiveLog, SafetyAlert)"]
+        Repo --> DB
+        DB --> DAOs
+        DAOs --> Entities
+    end
+
+    UI_Layer -- "1. Dispara Eventos / Acciones (User Action)" --> ViewModel_Layer
+    ViewModel_Layer -- "2. Consulta / Muta Datos (suspend / Flow)" --> Data_Layer
+    Data_Layer -- "3. Emite Datos Reactivos (Flow / SQLite)" --> ViewModel_Layer
+    ViewModel_Layer -- "4. Expone StateFlow inmutable" --> UI_Layer
+    UI_Layer -. "5. collectAsState() / Recomposición Visual" .-> Screens
+```
+
+### Principios y Patrones Clave Aplicados
+1. **Unidirectional Data Flow (UDF):** El estado desciende inmutablemente hacia los Composables; los eventos ascienden mediante lambdas hacia el ViewModel (`formState.copy(...)`).
+2. **Single Responsibility Principle (SRP):** Pantallas monolíticas fueron modularizadas en submódulos de componentes dedicados (`PlannerComponents.kt`, `ChecklistComponents.kt`, `HistoryComponents.kt`).
+3. **Don't Repeat Yourself (DRY):** Componentes visuales transversales unificados en `view/components/` (`AquaMetricCard.kt`, `ProfileHeaderCard.kt`, `DashboardMetricGrid.kt`) y colores centralizados con `MaterialTheme.colorScheme` y `MaterialTheme.aquaColors`.
+4. **Patrón Singleton Thread-Safe:** Implementación canónica de `AquaCheckDatabase` con `@Volatile` y `synchronized(this)`.
+5. **Decisión Arquitectónica `diverIds`:** Serialización CSV en `ImmersionPlan.diverIds` (`"1,6"`) que simplifica consultas y elimina la sobrecarga de tablas intermedias M:N en SQLite.
+
+### Pipeline de Datos Offline-First en Alta Mar
+El flujo de datos garantiza que el usuario nunca quede bloqueado por falta de conectividad en pontones o embarcaciones:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
@@ -83,7 +212,7 @@ El flujo de datos sigue rigurosamente el paradigma **Offline-First**, garantizan
 
 ---
 
-## 3. Microservicio Backend Spring Boot 3 y Swagger UI
+## 6. Microservicio Backend Spring Boot 3 y Swagger UI
 
 El directorio [`backend-springboot/`](backend-springboot/) contiene el backend corporativo completo listo para su ejecución:
 
@@ -101,32 +230,116 @@ El directorio [`backend-springboot/`](backend-springboot/) contiene el backend c
 
 ---
 
-## 4. Motor del Semáforo de Seguridad y Bitácora Post-Inmersión
+## 7. Estructuración del Proyecto y Paquetes
 
-### 🚦 Motor Automático de Semáforo de Seguridad (`SafetyTrafficLightEngine.kt`)
-Clase de dominio desacoplada que cruza en tiempo real:
-* **Antecedentes Médicos y Académicos:** Edad > 45 años, vigencia de examen preocupacional, IMC < 30 y puntaje de egreso de la Escuela de Calbuco (> 85%).
-* **Equipos Críticos y Evidencia Fotográfica:** Maleta de suministro de aire, filtros del compresor, aletas de buceo y sensor Census con fotografía forense y comparación de línea base.
-* **Bloqueo Infranqueable:** Si el semáforo se torna **ROJO**, el botón de aprobación en `ChecklistScreen` cambia a `"Aprobación Bloqueada (Semáforo Rojo)"` con `enabled = false`.
-
-### ⏱️ Bitácora Post-Inmersión y Alertas 24/9 m/min (`PostDiveTelemetryValidator.kt`)
-* Supervisa el cumplimiento de los límites fisiológicos de descompresión:
-  * **Velocidad de Descenso:** Máximo **24 m/min**.
-  * **Velocidad de Ascenso:** Límite crítico de **9 m/min** (riesgo de barotrauma y aeroembolia).
-* Toda infracción genera un evento histórico inmutable en `SafetyAlertDao` que no puede ser eliminado por ningún operario.
+```text
+AquaCheck/
+│
+├── backend-springboot/              # MICROSERVICIO REST (SPRING BOOT 3 + JAVA 17)
+│   ├── pom.xml                     # Dependencias: Web, JPA, H2, Validation, Springdoc OpenAPI
+│   └── src/main/java/com/aquacheck/backend/
+│       ├── controller/             # Endpoints REST (Auth, Plan, Checklist, PostDive, Alert)
+│       ├── service/                # SafetyValidationService (Reglas DIRECTEMAR en servidor)
+│       ├── model/                  # Entidades JPA (User, Plan, Checklist, PostDiveLog, Alert)
+│       ├── repository/             # Repositorios Spring Data JPA
+│       ├── dto/                    # Objetos de transferencia y sincronización
+│       └── config/                 # OpenApiConfig (Swagger UI) y DataInitializer (Semillas)
+│
+└── app/src/main/java/com/example/aquacheck/  # CLIENTE ANDROID NATIVO (KOTLIN + COMPOSE)
+    │
+    ├── MainActivity.kt              # Single-Activity; inicializa repositorios y AppNavigation
+    │
+    ├── data/
+    │   ├── preferences/            # SessionPreferences (Jetpack DataStore)
+    │   └── sync/                   # SyncEntityStatus (PENDING, SYNCED, FAILED)
+    │
+    ├── model/                       # CAPA DE DATOS, DOMINIO Y RED
+    │   ├── domain/                 # SafetyTrafficLightEngine, PostDiveTelemetryValidator
+    │   ├── network/                # RetrofitClient, AquaCheckApiService, ExternalMarineWeatherApi
+    │   ├── local/
+    │   │   ├── AquaCheckDatabase.kt# Room DB SQLite, TypeConverters y Singleton Thread-Safe
+    │   │   ├── dao/                # DAOs reactivos (Checklist, Plan, User, PostDive, Alert)
+    │   │   └── entities/           # Entidades Room y Enums de Dominio con extensiones
+    │   └── repository/
+    │       └── AquaCheckRepository.kt # SSOT; orquesta Room, DAOs y siembra inicial
+    │
+    ├── worker/                      # TRABAJOS EN SEGUNDO PLANO
+    │   └── SyncWorker.kt           # CoroutineWorker para sincronización asíncrona con Retrofit
+    │
+    ├── viewmodel/                   # CAPA DE NEGOCIO Y ESTADO (MVVM + STATEFLOW)
+    │   ├── AuthViewModel.kt        # Login institucional y persistencia DataStore
+    │   ├── ChecklistViewModel.kt   # Borrador de respuestas, semáforo reactivo y firmas
+    │   ├── DashboardViewModel.kt   # Métricas operativas y telemetría marina externa
+    │   ├── HistoryViewModel.kt     # Filtrado reactivo combinado (combine) y auditoría
+    │   ├── HrViewModel.kt          # Módulo RRHH y configuración de parámetros dinámicos
+    │   ├── PlannerViewModel.kt     # PlanFormState y validación de reglas de plan
+    │   ├── PostDiveViewModel.kt    # Bitácora post-inmersión y alertas 24/9 m/min
+    │   ├── ProfileViewModel.kt     # Credenciales marítimas del usuario
+    │   └── ReportsViewModel.kt     # Gráficos y ranking de fallas
+    │
+    ├── view/                        # CAPA DE PRESENTACIÓN (JETPACK COMPOSE MATERIAL 3)
+    │   ├── navigation/AppNavigation.kt # Grafo de navegación, Scaffold adaptativo y RBAC
+    │   ├── components/             # Componentes reutilizables transversales DRY
+    │   └── screens/                # Pantallas y submódulos SRP
+    │
+    └── ui/theme/                    # DESIGN SYSTEM Y ESTILOS
+        ├── Color.kt                # Paleta dual WCAG AA (Modo Sol y Modo Bodega)
+        ├── Theme.kt                # AquaCheckTheme y tokens aquaColors
+        └── Type.kt                 # Jerarquía tipográfica Material Design 3
+```
 
 ---
 
-## 5. Integración con API Externa Oceanográfica (Open-Meteo)
+## 8. Catálogo Detallado de Clases y Módulos Creados
 
-AquaCheck integra datos meteorológicos y marinos en vivo mediante la API pública de **Open-Meteo**:
-* **Ubicación Geográfica:** Coordenadas de Puerto Montt / Seno de Reloncaví (`-41.48, -72.95`).
-* **Telemetría Consultada:** Temperatura superficial, velocidad y ráfagas de viento a 10m, código meteorológico WMO y altura de ola.
-* **Implementación:** Modelada en [`ExternalMarineWeatherApi.kt`](app/src/main/java/com/example/aquacheck/model/network/ExternalMarineWeatherApi.kt) y consumida reactivamente en el Dashboard sin interferir con las decisiones de seguridad de Room.
+### 🗄️ Entidades de Dominio (`model/local/entities/`)
+* **`User.kt`:** Modela al trabajador acuícola. Incluye el enum `UserRole` (`BUZO`, `BUZO_DE_EMERGENCIA`, `SUPERVISOR`, `JEFE_DE_CENTRO`, `PREVENCIONISTA`), `ProfileCategory` y las funciones de extensión de dominio (`isDiver()`, `isAdminOrSupervisor()`, `displayName()`).
+* **`ImmersionPlan.kt`:** Define la faena de buceo. Contiene campos como `location`, `workType`, `duration`, `scheduledDate`, `supervisorId`, `diverIds` (String CSV), `standbyDiverId`, y los enums `ImmersionLevel` e `ImmersionStatus`.
+* **`Template.kt` & `TemplateItem.kt`:** Plantillas de seguridad y sus parámetros individuales con niveles de importancia `ImportanceLevel` (`CRITICO_BLOQUEANTE`, `ALERTA_AMARILLA`, `INFORMATIVO`) y tipo de equipo `CriticalEquipmentType`.
+* **`ChecklistRecord.kt`:** Registro inmutable de certificación de faena con auditoría forense, tipo de chequeo (`PRE`/`POST`), firmas digitales del supervisor y dotación, y la aceptación de responsabilidad.
+* **`ChecklistAnswer.kt`:** Respuesta individual a un ítem con estado `AnswerStatus` (`APROBADO`, `RECHAZADO`, `OBSERVACION`), justificación escrita, URI de fotografía de línea base y metadatos forenses.
+* **`PostDiveLog.kt`:** Bitácora de descompresión con profundidad, tiempo de fondo, velocidad de descenso y velocidad de ascenso.
+* **`SafetyAlert.kt`:** Registro inmutable de alertas críticas y altas generado ante violaciones de velocidad o parámetros médicos.
+
+### 🔌 Persistencia y Repositorio (`model/local/` & `model/repository/`)
+* **`AquaCheckDatabase.kt`:** Clase abstracta de Room con versión de esquema controlada (`fallbackToDestructiveMigration()`), conversores bidireccionales `@TypeConverters` y companion object thread-safe `getInstance()`.
+* **DAOs (`*Dao.kt`):** Interfaces con métodos corrutinados. Consultas de lectura retornan `Flow<List<T>>` para emisión reactiva; inserciones y actualizaciones utilizan `suspend fun`.
+* **`AquaCheckRepository.kt`:** Única fuente de verdad. Centraliza el acceso a los DAOs e inserta datos semilla de prueba coherentes con relaciones válidas (`populateInitialData()`) si la base de datos está vacía.
+
+### 🧠 Capa de Negocio (`viewmodel/`)
+* **`PlannerViewModel.kt`:** Administra el estado inmutable `PlanFormState`. Su método `validateForm(): Boolean` procesa las 8 reglas normativas de DIRECTEMAR sin tocar la UI.
+* **`ChecklistViewModel.kt`:** Mantiene `answers: StateFlow<Map<Int, DraftAnswer>>`. Utiliza la función inline `updateDraft()` para mutaciones atómicas, integra el motor del semáforo reactivo y conecta la firma digital automática con la sesión activa.
+* **`HistoryViewModel.kt`:** Implementa el operador reactivo `combine` uniendo 4 flujos en memoria con RBAC para buzos. Controla la carga asíncrona del modal de auditoría forense (`selectEntryForDetail()`).
+* **`DashboardViewModel.kt`:** Expone flujos filtrados de inmersiones y telemetría oceanográfica en vivo de Open-Meteo.
+* **`PostDiveViewModel.kt`:** Evalúa parámetros de descompresión mediante `PostDiveTelemetryValidator` y persiste alertas inborrables en `SafetyAlertDao`.
+* **`HrViewModel.kt`:** Gestiona la creación de parámetros dinámicos y la actualización de perfiles médicos de buzos.
+* **`AuthViewModel.kt`:** Gestiona login institucional con credenciales reales y persistencia de sesión segura en DataStore.
 
 ---
 
-## 6. Suite Exhaustiva de Pruebas (>90% Cobertura) y Compose UI Test
+## 9. Recursos Nativos del Dispositivo (Hardware y Sistema Operativo)
+
+Para cumplir con los estándares de faena marítima sin sobrecargar el peso del APK ni solicitar permisos invasivos, AquaCheck utiliza los contratos oficiales de **AndroidX Activity Result**:
+
+```
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│                        RECURSOS NATIVOS INTEGRADOS EN AQUACHECK                        │
+├──────────────────────────┬─────────────────────────────┬───────────────────────────────┤
+│ Recurso del Sistema      │ Contrato Oficial AndroidX   │ Gestión de Permisos / Ventaja │
+├──────────────────────────┼─────────────────────────────┼───────────────────────────────┤
+│ 📸 Cámara de Terreno     │ TakePicturePreview()        │ 0 Permisos (Sin FileProvider) │
+│ 🖼️ Photo Picker Galería  │ PickVisualMedia()           │ Privacy by Design (0 Permisos)│
+│ 📅 Calendario y Reloj    │ DatePicker / TimePicker M3  │ 100% Compose Puro en UTC      │
+└──────────────────────────┴─────────────────────────────┴───────────────────────────────┘
+```
+
+1. **Cámara Nativa (`TakePicturePreview`):** Ubicada en [`ChecklistScreen.kt`](app/src/main/java/com/example/aquacheck/view/screens/ChecklistScreen.kt). Delega la captura a la app del sistema mediante un Intent implícito y retorna directamente un `Bitmap` en memoria sin dependencias pesadas.
+2. **Selector Multimedia Seguro (`PickVisualMedia`):** Ubicado en [`ChecklistScreen.kt`](app/src/main/java/com/example/aquacheck/view/screens/ChecklistScreen.kt). Implementa el estándar moderno de privacidad de Google sin requerir permisos peligrosos de almacenamiento.
+3. **Calendario y Reloj Nativos Material 3 (`DatePickerDialog` & `TimePicker`):** Ubicados en [`PlannerComponents.kt`](app/src/main/java/com/example/aquacheck/view/screens/PlannerComponents.kt). Formateo en UTC con `SimpleDateFormat` garantizando compatibilidad total con APIs anteriores.
+
+---
+
+## 10. Suite Exhaustiva de Pruebas (>90% Cobertura) y Compose UI Test
 
 La robustez del sistema está acreditada mediante **58 pruebas automatizadas** sin fallos:
 
@@ -155,7 +368,7 @@ La robustez del sistema está acreditada mediante **58 pruebas automatizadas** s
 
 ---
 
-## 7. Firma Digital Segura de APK y Seguridad en Git
+## 11. Firma Digital Segura de APK y Seguridad en Git
 
 Siguiendo las mejores prácticas de la industria y la rúbrica de seguridad:
 * **Exclusión en Git (`.gitignore`):**
@@ -170,18 +383,13 @@ Siguiendo las mejores prácticas de la industria y la rúbrica de seguridad:
 
 ---
 
-## 8. Planificación Ágil (Trello) y Control de Versiones (GitHub)
+## 12. Instrucciones de Instalación, Despliegue y Pruebas
 
-El ciclo de desarrollo se gestionó mediante metodología Scrum en 16 Sprints:
-* **Tablero Trello (Enlace Conceptual):** Organización en columnas *Backlog*, *En Curso*, *Testing Unitario & MockK*, y *Hecho / Release*.
-* **Estrategia de Ramas en Git:**
-  * `main`: Código en producción, firmado y listo para entrega.
-  * `release/ea4-v1.0`: Rama de estabilización, auditoría de cobertura JaCoCo y cierre de APK.
-  * `feature/*`: Ramas temáticas (`feature/semaforo-seguridad`, `feature/bitacora-post-dive`, `feature/offline-workmanager`, `feature/spring-boot-rest`).
-
----
-
-## 9. Instrucciones de Despliegue, Compilación y Pruebas
+### Requisitos del Sistema
+* **Android Studio:** Ladybug (2024.2.1) o superior.
+* **JDK:** Java Development Kit 17 (configurado en `JAVA_HOME`).
+* **Android SDK:** Compile SDK 37 / Min SDK 24 / Target SDK 37.
+* **Dispositivo de Pruebas:** Emulador con Android 8.0 (API 26) o superior, o dispositivo físico con depuración USB habilitada.
 
 ### 1. Iniciar el Backend Spring Boot 3
 ```bash
@@ -205,26 +413,14 @@ cd backend-springboot
 # Compilar APK Debug de desarrollo
 ./gradlew assembleDebug
 
-# Compilar APK Release optimizado
+# Compilar APK Release optimizado y firmado
 ./gradlew assembleRelease
 ```
 
----
-
-## 10. Matriz de Cumplimiento de Rúbrica (Evaluación Parcial 4)
-
-| Indicador de Evaluación | Ponderación | Aspecto Clave Evaluado | Implementación en AquaCheck |
-| :--- | :---: | :--- | :--- |
-| **IE 3.1.1** | **15%** | Arquitectura Offline-First y Almacenamiento Local. | Room SQLite (6 entidades), DataStore Preferences (sesión en alta mar) y WorkManager (`SyncWorker`) con reintentos exponenciales. |
-| **IE 3.1.2** | **15%** | Integración de Servicios Web RESTful con Retrofit. | Conexión tipada mediante Retrofit + OkHttp con microservicio Spring Boot 3 propio y DTOs de auditoría forense. |
-| **IE 3.1.3** | **15%** | Consumo de API Externa Pública Relevante. | Telemetría oceanográfica y meteorológica en vivo mediante Open-Meteo Marine & Weather API para Puerto Montt / Seno de Reloncaví. |
-| **IE 3.1.4** | **15%** | Backend y Microservicios con OpenAPI / Swagger. | Microservicio Spring Boot 3 (`backend-springboot`), validación server-side en `SafetyValidationService`, base H2 y Swagger UI en `/swagger-ui.html`. |
-| **IE 3.2.1** | **15%** | Suite de Pruebas Unitarias (>90%) y UI Testing. | 58 pruebas unitarias con JUnit 4 y MockK (>90% cobertura de dominio/repositorio, reporte JaCoCo) y Compose UI Test (`ChecklistCriticalBlockUiTest.kt`). |
-| **IE 3.2.2** | **15%** | Despliegue Seguro, Firma APK y Git Workflow. | Firma digital dinámica mediante `keystore.properties.template`, exclusión en `.gitignore`, Trello y flujo de ramas. |
-| **Actitudinal** | **10%** | Rigor técnico, documentación y defensa en vivo. | KDoc en español, guía oral en [`ENTRENADOR_DEFENSA_EA4.md`](ENTRENADOR_DEFENSA_EA4.md) y arquitectura Full-Stack sólida. |
+> Los APK generados se ubicarán en `app/build/outputs/apk/debug/app-debug.apk` y `app/build/outputs/apk/release/app-release-unsigned.apk` (o firmado con keystore local).
 
 ---
 
-## 📄 Licencia y Derechos
+## 13. Licencia y Derechos
 
-Proyecto desarrollado para la evaluación final **EA4** de la asignatura **DSY1105** en **Duoc UC**. Propiedad intelectual del equipo de desarrollo **CriticalCode 4** en colaboración técnica con problemáticas reales de la industria acuícola (**AquaChile / DIRECTEMAR**).
+Proyecto desarrollado con fines académicos y de vinculación con el medio (VcM) para la asignatura **DSY1105** en **Duoc UC**. Propiedad intelectual del equipo de desarrollo **CriticalCode 4** bajo colaboración técnica con problemáticas operativas de **AquaChile / DIRECTEMAR**.
