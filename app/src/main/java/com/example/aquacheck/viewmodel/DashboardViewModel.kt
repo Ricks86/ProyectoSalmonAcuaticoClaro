@@ -6,10 +6,14 @@ import androidx.lifecycle.viewModelScope
 import com.example.aquacheck.model.local.entities.ImmersionPlan
 import com.example.aquacheck.model.local.entities.ImmersionStatus
 import com.example.aquacheck.model.local.entities.User
+import com.example.aquacheck.model.network.ExternalMarineWeatherClient
 import com.example.aquacheck.model.repository.AquaCheckRepository
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /**
  * ViewModel del Dashboard principal.
@@ -70,20 +74,55 @@ class DashboardViewModel(
     val photoEvidenceCount: Int = 14
 
     /**
-     * Condiciones oceanográficas y ambientales simuladas para la faena acuícola.
+     * Condiciones oceanográficas y ambientales obtenidas en vivo desde Open-Meteo Marine API.
      *
-     * @property waterTemp Temperatura actual del agua en grados Celsius.
-     * @property visibility Rango de visibilidad horizontal submarina.
+     * @property waterTemp Temperatura actual registrada en la zona acuícola.
+     * @property visibility Rango de visibilidad horizontal submarina estimada.
      * @property current Velocidad y clasificación de la corriente marina.
+     * @property windSpeed Velocidad del viento en superficie (km/h).
+     * @property weatherCondition Condición del cielo/meteorológica (despejado, lluvia, etc.).
+     * @property waveHeight Altura del oleaje en metros.
+     * @property isLive Indica si los datos provienen en tiempo real de la API externa pública.
+     * @property source Nombre de la fuente externa para trazabilidad.
      */
     data class EnvironmentalConditions(
-        val waterTemp : String = "9.5°C",
-        val visibility: String = "6.0m (Óptima)",
-        val current   : String = "0.3 kn (Baja)"
+        val waterTemp       : String = "10.2 °C",
+        val visibility      : String = "6.0 m (Óptima)",
+        val current         : String = "0.3 kn (Baja)",
+        val windSpeed       : String = "12 km/h",
+        val weatherCondition: String = "Parcialmente nublado",
+        val waveHeight      : String = "0.2 m (Calma)",
+        val isLive          : Boolean = false,
+        val source          : String = "Open-Meteo Marine API"
     )
 
-    /** Lecturas ambientales actuales para la pantalla de administradores. */
-    val environmentalConditions = EnvironmentalConditions()
+    private val _environmentalConditions = MutableStateFlow(EnvironmentalConditions())
+
+    /** Flujo reactivo con las lecturas ambientales actuales para el Dashboard. */
+    val environmentalConditions: StateFlow<EnvironmentalConditions> = _environmentalConditions.asStateFlow()
+
+    init {
+        loadLiveWeather()
+    }
+
+    /**
+     * Consulta asíncrona a la API Externa de Open-Meteo para Puerto Montt / Seno de Reloncaví.
+     */
+    fun loadLiveWeather() {
+        viewModelScope.launch {
+            val liveData = ExternalMarineWeatherClient.fetchLiveMarineContext()
+            _environmentalConditions.value = EnvironmentalConditions(
+                waterTemp        = liveData.temperatureStr,
+                visibility       = "6.0 m (Óptima)",
+                current          = "0.3 kn (Baja)",
+                windSpeed        = liveData.windSpeedStr,
+                weatherCondition = liveData.weatherConditionStr,
+                waveHeight       = liveData.waveHeightStr,
+                isLive           = liveData.isLive,
+                source           = liveData.sourceDescription
+            )
+        }
+    }
 
     /**
      * Estado operativo del buzo de emergencia asignado a la faena.

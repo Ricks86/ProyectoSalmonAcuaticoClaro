@@ -75,4 +75,12 @@ interface ChecklistRecordDao {
         ORDER BY cr.timestamp DESC
     """)
     fun getRecordsForFinishedPlansByDiver(diverId: Int): Flow<List<ChecklistRecord>>
+
+    /** Obtiene los registros de checklist pendientes de sincronizar. */
+    @Query("SELECT * FROM checklist_records WHERE syncStatus = 'PENDING_SYNC'")
+    suspend fun getPendingSyncRecords(): List<ChecklistRecord>
+
+    /** Marca registros como sincronizados. */
+    @Query("UPDATE checklist_records SET syncStatus = 'SYNCED' WHERE id IN (:ids)")
+    suspend fun markAsSynced(ids: List<Int>)
 }

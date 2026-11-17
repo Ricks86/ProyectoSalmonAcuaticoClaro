@@ -7,9 +7,15 @@ import com.example.aquacheck.model.local.dao.ImmersionPlanDao
 import com.example.aquacheck.model.local.dao.TemplateDao
 import com.example.aquacheck.model.local.dao.TemplateItemDao
 import com.example.aquacheck.model.local.dao.UserDao
+import com.example.aquacheck.model.local.dao.PostDiveLogDao
+import com.example.aquacheck.model.local.dao.SafetyAlertDao
+import com.example.aquacheck.model.local.entities.CriticalEquipmentType
+import com.example.aquacheck.model.local.entities.PostDiveLog
+import com.example.aquacheck.model.local.entities.SafetyAlert
 import com.example.aquacheck.model.local.entities.ImmersionLevel
 import com.example.aquacheck.model.local.entities.ImmersionPlan
 import com.example.aquacheck.model.local.entities.ImmersionStatus
+import com.example.aquacheck.model.local.entities.ImportanceLevel
 import com.example.aquacheck.model.local.entities.Template
 import com.example.aquacheck.model.local.entities.TemplateItem
 import com.example.aquacheck.model.local.entities.User
@@ -30,12 +36,32 @@ import com.example.aquacheck.model.local.entities.UserRole
 class AquaCheckRepository(private val db: AquaCheckDatabase) {
 
     // ─── Exposición de DAOs ───────────────────────────────────────────────────
-    val userDao: UserDao               = db.userDao()
-    val templateDao: TemplateDao       = db.templateDao()
-    val templateItemDao: TemplateItemDao = db.templateItemDao()
-    val immersionPlanDao: ImmersionPlanDao = db.immersionPlanDao()
+    val userDao: UserDao                       = db.userDao()
+    val templateDao: TemplateDao               = db.templateDao()
+    val templateItemDao: TemplateItemDao       = db.templateItemDao()
+    val immersionPlanDao: ImmersionPlanDao     = db.immersionPlanDao()
     val checklistRecordDao: ChecklistRecordDao = db.checklistRecordDao()
     val checklistAnswerDao: ChecklistAnswerDao = db.checklistAnswerDao()
+    val postDiveLogDao: PostDiveLogDao         = db.postDiveLogDao()
+    val safetyAlertDao: SafetyAlertDao         = db.safetyAlertDao()
+
+    // ─── Operaciones de Autenticación y RRHH ───────────────────────────────────
+
+    /** Autentica credenciales reales contra Room SQLite. */
+    suspend fun authenticate(email: String, password: String): User? =
+        userDao.authenticate(email, password)
+
+    /** Actualiza la ficha de un usuario (edad, IMC, vigencias médicas) desde el panel RRHH. */
+    suspend fun updateUser(user: User) = userDao.update(user)
+
+    /** Inserta un nuevo parámetro o pregunta de checklist. */
+    suspend fun insertTemplateItem(item: TemplateItem) = templateItemDao.insert(item)
+
+    /** Actualiza la configuración de un parámetro de seguridad. */
+    suspend fun updateTemplateItem(item: TemplateItem) = templateItemDao.update(item)
+
+    /** Elimina un parámetro de seguridad. */
+    suspend fun deleteTemplateItem(item: TemplateItem) = templateItemDao.delete(item)
 
     // ─── Datos Simulados (Mock Data) ──────────────────────────────────────────
 
@@ -65,25 +91,103 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
 
         if (immersionPlanDao.count() == 0) {
             insertMockImmersionPlans(templateIds)
+            insertMockPostDiveAndAlerts()
         }
     }
 
     /**
-     * Inserta un usuario de prueba por cada rol oficial de la app.
-     * Son las cuentas que aparecerán en la pantalla de selección de inicio de sesión.
+     * Inserta los usuarios oficiales de prueba con credenciales reales para el Login
+     * y casos diseñados específicamente para el Semáforo de Seguridad.
      */
     private suspend fun insertMockUsers() {
         userDao.insertAll(
             listOf(
-                User(name = "Carlos Mendoza",  role = UserRole.BUZO),
-                User(name = "Roberto Silva",   role = UserRole.BUZO_DE_EMERGENCIA),
-                User(name = "María González",  role = UserRole.SUPERVISOR),
-                User(name = "Pedro Herrera",   role = UserRole.JEFE_DE_CENTRO),
-                User(name = "Ana Castillo",    role = UserRole.PREVENCIONISTA),
-                User(name = "Felipe Morales",  role = UserRole.BUZO),
-                User(name = "Andrés Paredes",  role = UserRole.BUZO),
-                User(name = "Rodrigo Tapia",   role = UserRole.BUZO_DE_EMERGENCIA),
-                User(name = "Gonzalo Muñoz",   role = UserRole.SUPERVISOR)
+                // Buzo 1: Caso Óptimo / Verde (32 años, IMC 23.0, Escuela Calbuco 92)
+                User(
+                    id                       = 1,
+                    name                     = "Carlos Mendoza",
+                    role                     = UserRole.BUZO,
+                    email                    = "carlos.mendoza@aquachile.cl",
+                    password                 = "Aqua2026!",
+                    age                      = 32,
+                    bmi                      = 23.0,
+                    preOccupationalExamValid = true,
+                    calbucoSchoolScore       = 92,
+                    preventiveSurveyPassed   = true,
+                    effortTestValid          = true
+                ),
+                // Buzo de Emergencia: Acreditado y listo en superficie
+                User(
+                    id                       = 2,
+                    name                     = "Roberto Silva",
+                    role                     = UserRole.BUZO_DE_EMERGENCIA,
+                    email                    = "roberto.silva@aquachile.cl",
+                    password                 = "Aqua2026!",
+                    age                      = 29,
+                    bmi                      = 22.8,
+                    preOccupationalExamValid = true,
+                    calbucoSchoolScore       = 88,
+                    preventiveSurveyPassed   = true,
+                    effortTestValid          = true
+                ),
+                // Supervisor de Buceo
+                User(
+                    id                       = 3,
+                    name                     = "María González",
+                    role                     = UserRole.SUPERVISOR,
+                    email                    = "supervisor@aquachile.cl",
+                    password                 = "Aqua2026!",
+                    age                      = 41,
+                    bmi                      = 24.5,
+                    preOccupationalExamValid = true,
+                    calbucoSchoolScore       = 95,
+                    preventiveSurveyPassed   = true,
+                    effortTestValid          = true
+                ),
+                // Jefe de Centro de Cultivo
+                User(
+                    id                       = 4,
+                    name                     = "Pedro Herrera",
+                    role                     = UserRole.JEFE_DE_CENTRO,
+                    email                    = "jefe.centro@aquachile.cl",
+                    password                 = "Aqua2026!",
+                    age                      = 46,
+                    bmi                      = 25.1
+                ),
+                // Prevencionista de Riesgos
+                User(
+                    id                       = 5,
+                    name                     = "Ana Castillo",
+                    role                     = UserRole.PREVENCIONISTA,
+                    email                    = "prevencionista@aquachile.cl",
+                    password                 = "Aqua2026!",
+                    age                      = 37,
+                    bmi                      = 21.9
+                ),
+                // Recursos Humanos (Gestión de Parámetros y Fichas de Buzos)
+                User(
+                    id                       = 6,
+                    name                     = "Camila Morales",
+                    role                     = UserRole.RECURSOS_HUMANOS,
+                    email                    = "rrhh@aquachile.cl",
+                    password                 = "Aqua2026!",
+                    age                      = 34,
+                    bmi                      = 22.1
+                ),
+                // Buzo 2: Caso Crítico > 45 años sin test de esfuerzo (Dispara Semáforo ROJO en vivo)
+                User(
+                    id                       = 7,
+                    name                     = "Marcelo Castro",
+                    role                     = UserRole.BUZO,
+                    email                    = "marcelo.castro@aquachile.cl",
+                    password                 = "Aqua2026!",
+                    age                      = 48,
+                    bmi                      = 26.5,
+                    preOccupationalExamValid = true,
+                    calbucoSchoolScore       = 85,
+                    preventiveSurveyPassed   = true,
+                    effortTestValid          = false // ¡Sin test de esfuerzo vigente!
+                )
             )
         )
     }
@@ -95,7 +199,7 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
     private suspend fun insertMockTemplates(): List<Int> {
         val idCosecha = templateDao.insert(
             Template(
-                title           = "Chequeo Estándar — Cosecha",
+                title           = "Chequeo Estándar — Cosecha (Pre-Inmersión)",
                 difficultyLevel = "Comercial",
                 workType        = "Cosecha"
             )
@@ -111,8 +215,8 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
     }
 
     /**
-     * Inserta los ítems de seguridad para cada plantilla.
-     * Cada ítem es una pregunta concreta que el Supervisor evaluará en terreno.
+     * Inserta los ítems de seguridad para cada plantilla incorporando los equipos críticos
+     * exigidos por DIRECTEMAR y niveles de importancia para el motor de semáforo.
      *
      * @param templateIds Los ids de las plantillas creadas en [insertMockTemplates].
      */
@@ -120,33 +224,115 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
         val idCosecha = templateIds.getOrNull(0) ?: 1
         val idRedes = templateIds.getOrNull(1) ?: 2
 
-        // Ítems para "Chequeo Estándar — Cosecha"
+        // Ítems para "Chequeo Estándar — Cosecha (Pre-Inmersión)"
         templateItemDao.insertAll(
             listOf(
-                TemplateItem(templateId = idCosecha, requiresPhoto = false,
-                    questionText = "¿El equipo de respiración está completamente cargado y operativo?"),
-                TemplateItem(templateId = idCosecha, requiresPhoto = false,
-                    questionText = "¿El traje de buceo está libre de rasgaduras o daños visibles?"),
-                TemplateItem(templateId = idCosecha, requiresPhoto = true,
-                    questionText = "¿El sistema de comunicaciones umbilical funciona correctamente?"),
-                TemplateItem(templateId = idCosecha, requiresPhoto = false,
-                    questionText = "¿Se ha verificado la tabla de descompresión para esta profundidad?"),
-                TemplateItem(templateId = idCosecha, requiresPhoto = false,
-                    questionText = "¿El cordón umbilical de seguridad está libre de enredos?")
+                // 1. Maleta de suministro de aire (Crítico Bloqueante con Foto Obligatoria)
+                TemplateItem(
+                    templateId           = idCosecha,
+                    questionText         = "¿La maleta de suministro de aire y reguladores tienen presiones nominales verificadas?",
+                    requiresPhoto        = true,
+                    requiresObservation  = false,
+                    importanceLevel      = ImportanceLevel.CRITICO_BLOQUEANTE,
+                    equipmentType        = CriticalEquipmentType.MALETA_AIRE
+                ),
+                // 2. Filtros del compresor (Crítico Bloqueante con Foto Obligatoria)
+                TemplateItem(
+                    templateId           = idCosecha,
+                    questionText         = "¿Los filtros coalescentes del compresor están libres de saturación y purgados?",
+                    requiresPhoto        = true,
+                    requiresObservation  = false,
+                    importanceLevel      = ImportanceLevel.CRITICO_BLOQUEANTE,
+                    equipmentType        = CriticalEquipmentType.FILTROS_COMPRESOR
+                ),
+                // 3. Aletas de buceo (Crítico Bloqueante con Foto Obligatoria)
+                TemplateItem(
+                    templateId           = idCosecha,
+                    questionText         = "¿Las aletas de buceo se encuentran libres de fisuras y con correas de ajuste íntegras?",
+                    requiresPhoto        = true,
+                    requiresObservation  = false,
+                    importanceLevel      = ImportanceLevel.CRITICO_BLOQUEANTE,
+                    equipmentType        = CriticalEquipmentType.ALETAS
+                ),
+                // 4. Dispositivo Census (Crítico Bloqueante con Foto Obligatoria)
+                TemplateItem(
+                    templateId           = idCosecha,
+                    questionText         = "¿El dispositivo Census de telemetría submarina está encendido y sincronizado?",
+                    requiresPhoto        = true,
+                    requiresObservation  = false,
+                    importanceLevel      = ImportanceLevel.CRITICO_BLOQUEANTE,
+                    equipmentType        = CriticalEquipmentType.DISPOSITIVO_CENSUS
+                ),
+                // 5. Estado del Buzo de Emergencia en Standby (Crítico Bloqueante con Foto Obligatoria)
+                TemplateItem(
+                    templateId           = idCosecha,
+                    questionText         = "¿El buzo de emergencia se encuentra 100% equipado y en standby listo en superficie?",
+                    requiresPhoto        = true,
+                    requiresObservation  = false,
+                    importanceLevel      = ImportanceLevel.CRITICO_BLOQUEANTE,
+                    equipmentType        = CriticalEquipmentType.BUZO_EMERGENCIA
+                ),
+                // 6. Comunicaciones (Crítico Bloqueante)
+                TemplateItem(
+                    templateId           = idCosecha,
+                    questionText         = "¿El sistema de comunicaciones umbilical con audio bidireccional funciona nítidamente?",
+                    requiresPhoto        = false,
+                    requiresObservation  = false,
+                    importanceLevel      = ImportanceLevel.CRITICO_BLOQUEANTE,
+                    equipmentType        = CriticalEquipmentType.NONE
+                ),
+                // 7. Tablas de descompresión (Alerta Amarilla)
+                TemplateItem(
+                    templateId           = idCosecha,
+                    questionText         = "¿Se ha verificado la tabla de descompresión y tiempo límite de fondo para la profundidad?",
+                    requiresPhoto        = false,
+                    requiresObservation  = false,
+                    importanceLevel      = ImportanceLevel.ALERTA_AMARILLA,
+                    equipmentType        = CriticalEquipmentType.NONE
+                ),
+                // 8. Estado del cordón umbilical (Informativo)
+                TemplateItem(
+                    templateId           = idCosecha,
+                    questionText         = "¿El cordón umbilical de seguridad está libre de enredos y sujeto firmemente al pontón?",
+                    requiresPhoto        = false,
+                    requiresObservation  = false,
+                    importanceLevel      = ImportanceLevel.INFORMATIVO,
+                    equipmentType        = CriticalEquipmentType.NONE
+                )
             )
         )
 
         // Ítems para "Chequeo Mantención de Redes"
         templateItemDao.insertAll(
             listOf(
-                TemplateItem(templateId = idRedes, requiresPhoto = true,
-                    questionText = "¿El equipo de iluminación subacuática funciona correctamente?"),
-                TemplateItem(templateId = idRedes, requiresPhoto = false,
-                    questionText = "¿El cuchillo de buceo está presente y accesible?"),
-                TemplateItem(templateId = idRedes, requiresPhoto = false,
-                    questionText = "¿El buzo completó el briefing de seguridad previo al descenso?"),
-                TemplateItem(templateId = idRedes, requiresPhoto = false,
-                    questionText = "¿El equipo de rescate en superficie está desplegado y listo?")
+                TemplateItem(
+                    templateId           = idRedes,
+                    questionText         = "¿El equipo de iluminación subacuática principal y de respaldo funciona correctamente?",
+                    requiresPhoto        = true,
+                    importanceLevel      = ImportanceLevel.CRITICO_BLOQUEANTE,
+                    equipmentType        = CriticalEquipmentType.NONE
+                ),
+                TemplateItem(
+                    templateId           = idRedes,
+                    questionText         = "¿El cuchillo de buceo de acero inoxidable está accesible y afilado?",
+                    requiresPhoto        = false,
+                    importanceLevel      = ImportanceLevel.CRITICO_BLOQUEANTE,
+                    equipmentType        = CriticalEquipmentType.NONE
+                ),
+                TemplateItem(
+                    templateId           = idRedes,
+                    questionText         = "¿El buzo completó el briefing de seguridad previo al descenso con el supervisor?",
+                    requiresPhoto        = false,
+                    importanceLevel      = ImportanceLevel.ALERTA_AMARILLA,
+                    equipmentType        = CriticalEquipmentType.NONE
+                ),
+                TemplateItem(
+                    templateId           = idRedes,
+                    questionText         = "¿El equipo de rescate en superficie está desplegado y con botiquín hiperbárico disponible?",
+                    requiresPhoto        = false,
+                    importanceLevel      = ImportanceLevel.CRITICO_BLOQUEANTE,
+                    equipmentType        = CriticalEquipmentType.BUZO_EMERGENCIA
+                )
             )
         )
     }
@@ -164,23 +350,23 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
         immersionPlanDao.insertAll(
             listOf(
                 ImmersionPlan(
-                    date                 = "2026-09-18",
-                    location             = "Jaula 12 — Sector B",
-                    assignedEquipment    = "DESCO Modelo X + Compresor Honda GX200",
+                    date                 = "2026-11-12",
+                    location             = "Jaula 104 — Centro Melinka",
+                    assignedEquipment    = "DESCO Modelo X + Maleta Aire Bauer + Census",
                     workType             = "Cosecha",
                     immersionLevel       = ImmersionLevel.COMERCIAL,
                     navyApproved         = true,
-                    durationMinutes      = 90,
+                    durationMinutes      = 45,
                     tableRecommendations = "Tabla US Navy Rev.7 — NDL 30min a 30m",
                     templateId           = idCosecha,
                     status               = ImmersionStatus.PLANIFICADA,
                     supervisorId         = 3,
-                    diverIds             = "1",
+                    diverIds             = "1", // Buzo 1: Carlos Mendoza (Verde)
                     standbyDiverId       = 2
                 ),
                 ImmersionPlan(
-                    date                 = "2026-09-17",
-                    location             = "Jaula 8 — Sector A",
+                    date                 = "2026-11-11",
+                    location             = "Jaula 12 — Centro Huito",
                     assignedEquipment    = "DESCO Modelo Y + Compresor Yanmar",
                     workType             = "Mantención de redes",
                     immersionLevel       = ImmersionLevel.INTERMEDIO,
@@ -190,11 +376,11 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
                     templateId           = idRedes,
                     status               = ImmersionStatus.EN_CURSO,
                     supervisorId         = 3,
-                    diverIds             = "1,6",
+                    diverIds             = "7", // Buzo 2: Marcelo Castro (Crítico >45)
                     standbyDiverId       = 2
                 ),
                 ImmersionPlan(
-                    date                 = "2026-09-16",
+                    date                 = "2026-11-10",
                     location             = "Jaula 5 — Sector C",
                     assignedEquipment    = "DESCO Modelo X + Compresor Honda GX200",
                     workType             = "Cosecha",
@@ -208,6 +394,45 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
                     diverIds             = "1",
                     standbyDiverId       = 2
                 )
+            )
+        )
+    }
+
+    /**
+     * Siembra registros demostrativos de Bitácora Post-Inmersión y Alertas Hiperbáricas
+     * para verificar en vivo el comportamiento de los límites 24/9 m/min y la trazabilidad inborrable.
+     */
+    private suspend fun insertMockPostDiveAndAlerts() {
+        // Bitácora de la inmersión finalizada (Plan 3 - Cosecha Jaula 5)
+        postDiveLogDao.insert(
+            PostDiveLog(
+                id                   = 1,
+                immersionPlanId      = 3,
+                diverId              = 1,
+                diverName            = "Carlos Mendoza (RUT: 16.421.905-2)",
+                recordedBySupervisor = "Juan Pérez (Supervisor de Buceo)",
+                timestamp            = System.currentTimeMillis() - 86400000L, // Ayer
+                maxDepthMeters       = 28.5,
+                bottomTimeMinutes    = 35,
+                maxDescentSpeedMMin  = 18.2, // Seguro (< 24)
+                maxAscentSpeedMMin   = 12.4, // VIOLACIÓN (> 9 m/min)
+                dataSource           = "DISPOSITIVO_CENSUS",
+                observations         = "Ascenso rápido registrado por computador Census en los últimos 10 metros.",
+                hasSpeedViolation    = true
+            )
+        )
+
+        // Alerta inborrable notificada automáticamente al Jefe de Centro
+        safetyAlertDao.insert(
+            SafetyAlert(
+                id                  = 1,
+                immersionPlanId     = 3,
+                alertType           = "EXCESO_VELOCIDAD_ASCENSO",
+                severity            = "CRITICA",
+                message             = "Velocidad de ascenso registrada de 12.4 m/min superó el límite crítico de 9.0 m/min (+3.4 m/min). Buzo: Carlos Mendoza en Jaula 5.",
+                createdAtTimestamp  = System.currentTimeMillis() - 86350000L,
+                responsibleUser     = "Juan Pérez (Supervisor de Buceo)",
+                reviewStatus        = "PENDIENTE_REVISION"
             )
         )
     }

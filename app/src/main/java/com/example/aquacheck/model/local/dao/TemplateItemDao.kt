@@ -1,9 +1,11 @@
 package com.example.aquacheck.model.local.dao
 
 import androidx.room.Dao
+import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import com.example.aquacheck.model.local.entities.TemplateItem
 import kotlinx.coroutines.flow.Flow
 
@@ -25,12 +27,24 @@ interface TemplateItemDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(items: List<TemplateItem>)
 
+    /** Actualiza los parámetros de un ítem existente. */
+    @Update
+    suspend fun update(item: TemplateItem)
+
+    /** Elimina un parámetro específico de la base de datos. */
+    @Delete
+    suspend fun delete(item: TemplateItem)
+
     /**
      * Retorna todos los ítems de una plantilla específica ordenados por su id de inserción.
      * Este [Flow] es el que alimenta la pantalla de ejecución del checklist en la UI.
      */
     @Query("SELECT * FROM template_items WHERE templateId = :templateId ORDER BY id ASC")
     fun getByTemplateId(templateId: Int): Flow<List<TemplateItem>>
+
+    /** Retorna todos los ítems del sistema. */
+    @Query("SELECT * FROM template_items ORDER BY id ASC")
+    fun getAll(): Flow<List<TemplateItem>>
 
     /** Busca un ítem por su id. Útil para actualizar o eliminar una pregunta específica. */
     @Query("SELECT * FROM template_items WHERE id = :id")

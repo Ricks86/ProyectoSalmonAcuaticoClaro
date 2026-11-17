@@ -6,6 +6,31 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
+ * Nivel de criticidad o importancia de un parámetro de seguridad para el Motor de Semáforo.
+ */
+enum class ImportanceLevel {
+    /** Su rechazo o incumplimiento de evidencia fotográfica bloquea al 100% la autorización (Semáforo ROJO). */
+    CRITICO_BLOQUEANTE,
+    /** Condiciones que no suspenden la inmersión pero requieren revisión obligatoria (Semáforo AMARILLO). */
+    ALERTA_AMARILLA,
+    /** Información complementaria de bitácora que no altera el semáforo. */
+    INFORMATIVO
+}
+
+/**
+ * Categorías de equipos de seguridad críticos requeridos por normativa DIRECTEMAR.
+ */
+enum class CriticalEquipmentType {
+    NONE,
+    MALETA_AIRE,
+    FILTROS_COMPRESOR,
+    ALETAS,
+    DISPOSITIVO_CENSUS,
+    COMPRESOR,
+    BUZO_EMERGENCIA
+}
+
+/**
  * Pregunta individual de una [Template] de seguridad.
  *
  * Cada TemplateItem representa un ítem concreto que el Supervisor debe validar
@@ -18,8 +43,11 @@ import androidx.room.PrimaryKey
  * @property id Llave primaria autogenerada.
  * @property templateId FK que vincula este ítem con su [Template] padre.
  * @property questionText Enunciado de la pregunta de seguridad tal como aparecerá en pantalla.
- * @property requiresPhoto Indica si el Supervisor debe adjuntar evidencia fotográfica para
- *           este ítem. En el MVP se simula con un nombre de archivo de texto (ej. "foto.png").
+ * @property requiresPhoto Indica si el Supervisor debe adjuntar evidencia fotográfica obligatoria.
+ * @property requiresObservation Indica si se exige una observación técnica escrita obligatoria.
+ * @property importanceLevel Nivel de criticidad que pondera el Motor de Semáforo de Seguridad.
+ * @property equipmentType Tipo de equipo crítico específico al que pertenece este parámetro.
+ * @property baselineImageUri Fotografía de línea base o referencia técnica para comparar en terreno.
  */
 @Entity(
     tableName = "template_items",
@@ -38,5 +66,9 @@ data class TemplateItem(
     val id: Int = 0,
     val templateId: Int,
     val questionText: String,
-    val requiresPhoto: Boolean
+    val requiresPhoto: Boolean = false,
+    val requiresObservation: Boolean = false,
+    val importanceLevel: ImportanceLevel = ImportanceLevel.CRITICO_BLOQUEANTE,
+    val equipmentType: CriticalEquipmentType = CriticalEquipmentType.NONE,
+    val baselineImageUri: String? = null
 )

@@ -1,12 +1,6 @@
 *.iml
 .gradle
 /local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
 .DS_Store
 /build
 /captures
@@ -14,8 +8,34 @@
 .cxx
 local.properties
 
-# Documentación interna / Guía para IA y desarrolladores
+# Configuración IDE (.idea)
+.idea/
+/.idea/
+.idea
+
+# Keystore and signing files
+*.jks
+*.keystore
+keystore.properties
+
+# Documentación interna, Guía y Academia Defensa
 /Guía/
 /Guia/
 Guía/
 Guia/
+academia-defensa/
+**/academia-defensa/**
+/docs/academia-defensa
+docs/academia-defensa
+
+# Carpetas temporales de Readme
+/readme/
+/Read/
+readme/
+Read/
+
+# Ignorar todos los archivos Markdown excepto README.md
+*.md
+**/*.md
+!README.md
+!**/README.md

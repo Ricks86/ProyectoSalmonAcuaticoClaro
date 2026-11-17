@@ -58,7 +58,9 @@ data class ChecklistRecord(
     val timestamp: Long,
     val supervisorSignature: String = "",
     val diverSignature: String = "",
-    val responsibilityAccepted: Boolean = true
+    val responsibilityAccepted: Boolean = true,
+    val syncStatus: String = "PENDING_SYNC",
+    val operationUuid: String = java.util.UUID.randomUUID().toString()
 )
 
 /**

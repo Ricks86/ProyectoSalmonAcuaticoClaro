@@ -17,6 +17,10 @@
            Bitmap en memoria sin necesidad de configurar FileProviders ni solicitar permisos
            peligrosos de cámara en tiempo de ejecución.
     -->
+    <!-- Permisos de Red para Sincronización REST y Consulta de API Marítima Externa -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
@@ -29,6 +33,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
         android:theme="@style/Theme.AquaCheck">
         <activity
             android:name=".MainActivity"

@@ -12,11 +12,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,6 +37,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -42,9 +48,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -57,19 +65,29 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.aquacheck.data.preferences.SessionPreferences
+import com.example.aquacheck.data.sync.SyncManager
 import com.example.aquacheck.model.local.entities.ChecklistType
 import com.example.aquacheck.model.local.entities.User
 import com.example.aquacheck.model.local.entities.displayName
 import com.example.aquacheck.model.local.entities.isDiver
+import com.example.aquacheck.model.local.entities.canManageHr
 import com.example.aquacheck.model.repository.AquaCheckRepository
+import com.example.aquacheck.ui.theme.aquaColors
+import com.example.aquacheck.view.screens.AlertsPanelScreen
 import com.example.aquacheck.view.screens.ChecklistScreen
 import com.example.aquacheck.view.screens.DashboardScreen
 import com.example.aquacheck.view.screens.HistoryScreen
+import com.example.aquacheck.view.screens.HrManagementScreen
 import com.example.aquacheck.view.screens.LoginScreen
 import com.example.aquacheck.view.screens.PlannerScreen
+import com.example.aquacheck.view.screens.PostDiveScreen
 import com.example.aquacheck.view.screens.ProfileScreen
 import com.example.aquacheck.view.screens.ReportsScreen
+import com.example.aquacheck.viewmodel.AlertsPanelViewModel
 import com.example.aquacheck.viewmodel.AuthViewModel
+import com.example.aquacheck.viewmodel.HrViewModel
+import com.example.aquacheck.viewmodel.PostDiveViewModel
 import kotlinx.coroutines.launch
 
 /**
@@ -94,6 +112,16 @@ object Routes {
 
     /** Informes de rendimiento de seguridad (métricas y Top 3 fallas). */
     const val REPORTS     = "reports"
+
+    /** Gestión de Recursos Humanos, Parámetros Dinámicos y Fichas Médicas. */
+    const val HR_MANAGEMENT = "hr_management"
+
+    /** Bitácora Post-Inmersión y auditoría de velocidades de descompresión (Sprint 12). */
+    const val POST_DIVE   = "post_dive/{planId}"
+    fun postDiveRoute(planId: Int) = "post_dive/$planId"
+
+    /** Panel de Alertas Hiperbáricas Inborrables para el Jefe de Centro y Prevención. */
+    const val ALERTS_PANEL = "alerts_panel"
 
     /**
      * Perfil del usuario activo: datos de contacto, rol y acción de cerrar sesión.
@@ -137,11 +165,31 @@ fun AppNavigation(
     isDarkTheme: Boolean = true,
     onToggleTheme: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val sessionPreferences = remember { SessionPreferences(context) }
+    val syncManager = remember { SyncManager(context, repository, sessionPreferences) }
+
     val navController = rememberNavController()
     val authViewModel: AuthViewModel = viewModel(
-        factory = AuthViewModel.Factory(repository)
+        factory = AuthViewModel.Factory(repository, sessionPreferences)
     )
     val loggedInUser by authViewModel.loggedInUser.collectAsState()
+    val isSessionRestored by authViewModel.isSessionRestored.collectAsState()
+
+    val isOfflineSimulated by sessionPreferences.isOfflineSimulation.collectAsState(initial = false)
+    val pendingSyncCount by syncManager.pendingSyncCount.collectAsState(initial = 0)
+
+    // Redirección automática si hay sesión persistida en DataStore y estamos en pantalla de Login
+    LaunchedEffect(isSessionRestored, loggedInUser) {
+        if (isSessionRestored && loggedInUser != null) {
+            val destination = navController.currentDestination?.route
+            if (destination == null || destination == Routes.LOGIN) {
+                navController.navigate(Routes.DASHBOARD) {
+                    popUpTo(Routes.LOGIN) { inclusive = true }
+                }
+            }
+        }
+    }
 
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStackEntry?.destination?.route
@@ -158,10 +206,13 @@ fun AppNavigation(
         }
     }
 
-    // El Scaffold principal solo se visualiza cuando el usuario está autenticado y no está en el login ni en checklist
+    // El Scaffold principal solo se visualiza cuando el usuario está autenticado y no está en el login, ni en hr_management, ni en alerts_panel, ni en post_dive ni en checklist
     val isMainScaffoldActive = loggedInUser != null &&
             currentRoute != null &&
             currentRoute != Routes.LOGIN &&
+            currentRoute != Routes.HR_MANAGEMENT &&
+            currentRoute != Routes.ALERTS_PANEL &&
+            currentRoute?.startsWith("post_dive") != true &&
             currentRoute?.startsWith("checklist") != true
 
     val activeUser = loggedInUser
@@ -202,6 +253,10 @@ fun AppNavigation(
         add(DrawerItem(if (isDiver) "Mi Historial Realizado" else "Historial General", Icons.AutoMirrored.Filled.List, action = { navigateTo(Routes.HISTORY) }))
         if (!isDiver) {
             add(DrawerItem("Informes de Rendimiento", Icons.Default.Check, action = { navigateTo(Routes.REPORTS) }))
+            add(DrawerItem("Alertas Hiperbáricas", Icons.Default.NotificationsActive, action = { navigateTo(Routes.ALERTS_PANEL) }))
+        }
+        if (activeUser?.role?.canManageHr() == true) {
+            add(DrawerItem("Gestión RRHH y Prevención", Icons.Default.HealthAndSafety, action = { navigateTo(Routes.HR_MANAGEMENT) }))
         }
         add(DrawerItem(if (isDiver) "Mi Perfil de Buzo" else "Perfil y Configuración", Icons.Default.Person, action = { navigateTo(Routes.PROFILE) }))
     }
@@ -219,13 +274,15 @@ fun AppNavigation(
         drawerContent   = {
             if (activeUser != null) {
                 DashboardDrawer(
-                    user        = activeUser,
-                    drawerItems = drawerItems,
-                    onItemClick = { item ->
+                    user               = activeUser,
+                    drawerItems        = drawerItems,
+                    isOfflineSimulated = isOfflineSimulated,
+                    pendingSyncCount   = pendingSyncCount,
+                    onItemClick        = { item ->
                         scope.launch { drawerState.close() }
                         item.action()
                     },
-                    onLogout    = {
+                    onLogout           = {
                         scope.launch { drawerState.close() }
                         doLogout()
                     }
@@ -346,14 +403,27 @@ fun AppNavigation(
                 composable(Routes.DASHBOARD) {
                     val user = loggedInUser ?: return@composable
                     DashboardScreen(
-                        repository            = repository,
-                        loggedInUser          = user,
-                        paddingValues         = innerPadding,
-                        onNavigateToChecklist = { planId, type ->
+                        repository                = repository,
+                        loggedInUser              = user,
+                        paddingValues             = innerPadding,
+                        onNavigateToChecklist     = { planId, type ->
                             scope.launch { drawerState.close() }
                             navController.navigate(
                                 Routes.checklistRoute(planId, type)
                             )
+                        },
+                        onNavigateToPostDive      = { planId ->
+                            scope.launch { drawerState.close() }
+                            navController.navigate(Routes.postDiveRoute(planId))
+                        },
+                        onNavigateToAlerts        = {
+                            scope.launch { drawerState.close() }
+                            navController.navigate(Routes.ALERTS_PANEL)
+                        },
+                        isOfflineSimulated        = isOfflineSimulated,
+                        pendingSyncCount          = pendingSyncCount,
+                        onToggleOfflineSimulation = {
+                            scope.launch { syncManager.toggleOfflineSimulation() }
                         }
                     )
                 }
@@ -411,6 +481,30 @@ fun AppNavigation(
                     )
                 }
 
+                // ── Gestión RRHH y Prevención (Ruta Protegida por RBAC) ────────────────
+                composable(Routes.HR_MANAGEMENT) {
+                    val user = loggedInUser ?: return@composable
+                    if (!user.role.canManageHr()) {
+                        LaunchedEffect(Unit) {
+                            navController.navigate(Routes.DASHBOARD) {
+                                popUpTo(Routes.DASHBOARD) { inclusive = true }
+                            }
+                        }
+                        return@composable
+                    }
+
+                    val hrViewModel: HrViewModel = viewModel(
+                        factory = HrViewModel.Factory(repository)
+                    )
+
+                    HrManagementScreen(
+                        hrViewModel    = hrViewModel,
+                        onNavigateBack = { navController.popBackStack() },
+                        isDarkTheme    = isDarkTheme,
+                        onToggleTheme  = onToggleTheme
+                    )
+                }
+
                 // ── Perfil (Acceso universal para todos los roles) ────────────────────
                 composable(Routes.PROFILE) {
                     val user = loggedInUser ?: return@composable
@@ -418,6 +512,64 @@ fun AppNavigation(
                         loggedInUser  = user,
                         onLogout      = doLogout,
                         paddingValues = innerPadding
+                    )
+                }
+
+                // ── Panel de Alertas Hiperbáricas (Ruta Protegida por RBAC) ───────────
+                composable(Routes.ALERTS_PANEL) {
+                    val user = loggedInUser ?: return@composable
+                    if (user.role.isDiver()) {
+                        LaunchedEffect(Unit) {
+                            navController.navigate(Routes.DASHBOARD) {
+                                popUpTo(Routes.DASHBOARD) { inclusive = true }
+                            }
+                        }
+                        return@composable
+                    }
+
+                    val alertsViewModel: AlertsPanelViewModel = viewModel(
+                        factory = AlertsPanelViewModel.Factory(repository, user)
+                    )
+
+                    AlertsPanelScreen(
+                        viewModel      = alertsViewModel,
+                        onNavigateBack = { navController.popBackStack() },
+                        isDarkTheme    = isDarkTheme,
+                        onToggleTheme  = onToggleTheme
+                    )
+                }
+
+                // ── Bitácora Post-Inmersión y Telemetría Census (Sprint 12) ──────────
+                composable(
+                    route     = Routes.POST_DIVE,
+                    arguments = listOf(navArgument("planId") { type = NavType.IntType })
+                ) { backStackEntry ->
+                    val user = loggedInUser ?: return@composable
+                    if (user.role.isDiver()) {
+                        LaunchedEffect(Unit) {
+                            navController.navigate(Routes.DASHBOARD) {
+                                popUpTo(Routes.DASHBOARD) { inclusive = true }
+                            }
+                        }
+                        return@composable
+                    }
+
+                    val planId = backStackEntry.arguments?.getInt("planId") ?: return@composable
+
+                    val postDiveViewModel: PostDiveViewModel = viewModel(
+                        factory = PostDiveViewModel.Factory(repository, planId, user)
+                    )
+
+                    PostDiveScreen(
+                        viewModel      = postDiveViewModel,
+                        onNavigateBack = { navController.popBackStack() },
+                        onFinish       = {
+                            navController.navigate(Routes.DASHBOARD) {
+                                popUpTo(Routes.DASHBOARD) { inclusive = true }
+                            }
+                        },
+                        isDarkTheme    = isDarkTheme,
+                        onToggleTheme  = onToggleTheme
                     )
                 }
 
@@ -500,10 +652,12 @@ data class DrawerItem(
  */
 @Composable
 fun DashboardDrawer(
-    user        : User,
-    drawerItems : List<DrawerItem>,
-    onItemClick : (item: DrawerItem) -> Unit,
-    onLogout    : () -> Unit
+    user               : User,
+    drawerItems        : List<DrawerItem>,
+    isOfflineSimulated : Boolean = false,
+    pendingSyncCount   : Int = 0,
+    onItemClick        : (item: DrawerItem) -> Unit,
+    onLogout           : () -> Unit
 ) {
     ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surface) {
         Column(
@@ -575,6 +729,35 @@ fun DashboardDrawer(
         }
 
         Spacer(modifier = Modifier.weight(1f))
+
+        // Indicador de Estado de Conexión en Drawer
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            shape = RoundedCornerShape(8.dp),
+            color = if (isOfflineSimulated) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = if (isOfflineSimulated) Icons.Default.CloudOff else Icons.Default.CloudDone,
+                    contentDescription = null,
+                    tint = if (isOfflineSimulated) MaterialTheme.colorScheme.primary else MaterialTheme.aquaColors.success,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (isOfflineSimulated) "Modo Alta Mar ($pendingSyncCount pend.)" else "En línea (AquaChile)",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isOfflineSimulated) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
         TextButton(

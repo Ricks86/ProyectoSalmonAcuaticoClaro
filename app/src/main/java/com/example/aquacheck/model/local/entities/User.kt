@@ -21,7 +21,17 @@ data class User(
     @PrimaryKey(autoGenerate = true)
     val id: Int = 0,
     val name: String,
-    val role: UserRole
+    val role: UserRole,
+    val rut: String = "",
+    val email: String = "",
+    val password: String = "Aqua2026!",
+    val age: Int = 30,
+    val bmi: Double = 23.5,
+    val preOccupationalExamValid: Boolean = true,
+    val calbucoSchoolScore: Int = 90,
+    val preventiveSurveyPassed: Boolean = true,
+    val effortTestValid: Boolean = true,
+    val syncStatus: String = "SYNCED"
 ) : java.io.Serializable
 
 /**
@@ -32,13 +42,15 @@ data class User(
  * - [SUPERVISOR]: Responsable en superficie de validar el chequeo y autorizar el descenso.
  * - [JEFE_DE_CENTRO]: Administra el centro de engorde; puede revisar historial y planes.
  * - [PREVENCIONISTA]: Crea y gestiona las plantillas de seguridad que se asignan a cada plan.
+ * - [RECURSOS_HUMANOS]: Administra parámetros de seguridad y fichas médicas/antecedentes de buzos.
  */
 enum class UserRole {
     BUZO,
     BUZO_DE_EMERGENCIA,
     SUPERVISOR,
     JEFE_DE_CENTRO,
-    PREVENCIONISTA
+    PREVENCIONISTA,
+    RECURSOS_HUMANOS
 }
 
 /**
@@ -53,12 +65,19 @@ fun UserRole.isDiver(): Boolean = this == UserRole.BUZO || this == UserRole.BUZO
 
 /**
  * Determina si el rol cuenta con privilegios administrativos o de supervisión técnica en superficie
- * (Supervisor de buceo, Jefe de centro o Prevencionista de riesgos).
+ * (Supervisor de buceo, Jefe de centro, Prevencionista de riesgos o Recursos Humanos).
  *
- * Tienen acceso irrestricto al Planificador de faenas, ejecución y firma de Checklists
+ * Tienen acceso al Planificador de faenas, ejecución y firma de Checklists
  * e Informes analíticos de rendimiento de seguridad.
  */
 fun UserRole.isAdminOrSupervisor(): Boolean = !this.isDiver()
+
+/**
+ * Determina si el rol tiene privilegios para acceder al módulo de Recursos Humanos,
+ * configuración de parámetros dinámicos de seguridad y edición de antecedentes médicos.
+ */
+fun UserRole.canManageHr(): Boolean =
+    this == UserRole.RECURSOS_HUMANOS || this == UserRole.PREVENCIONISTA || this == UserRole.JEFE_DE_CENTRO
 
 /**
  * Convierte el [UserRole] en una etiqueta legible en español para mostrar en la UI.
@@ -70,6 +89,7 @@ fun UserRole.displayName(): String = when (this) {
     UserRole.SUPERVISOR         -> "Supervisor de Buceo"
     UserRole.JEFE_DE_CENTRO     -> "Jefe de Centro"
     UserRole.PREVENCIONISTA     -> "Prevencionista de Riesgos"
+    UserRole.RECURSOS_HUMANOS   -> "Recursos Humanos"
 }
 
 /**
@@ -80,13 +100,13 @@ fun UserRole.displayName(): String = when (this) {
  * examen médico hiperbárico y bitácora de inmersiones. Por lo tanto, se agrupan en
  * la categoría operativa [OPERATIVE].
  *
- * El Jefe de Centro y el Prevencionista de Riesgos desempeñan roles de gestión institucional,
+ * El Jefe de Centro, el Prevencionista de Riesgos y Recursos Humanos desempeñan roles de gestión institucional,
  * fiscalización y administración general, agrupándose en la categoría administrativa [ADMINISTRATIVE].
  */
 enum class ProfileCategory {
     /** Buzo profesional, Buzo de emergencia y Supervisor de buceo. */
     OPERATIVE,
-    /** Jefe de centro y Prevencionista de riesgo. */
+    /** Jefe de centro, Prevencionista de riesgo y Recursos Humanos. */
     ADMINISTRATIVE
 }
 
@@ -99,5 +119,6 @@ fun UserRole.toProfileCategory(): ProfileCategory = when (this) {
     UserRole.SUPERVISOR -> ProfileCategory.OPERATIVE
 
     UserRole.JEFE_DE_CENTRO,
-    UserRole.PREVENCIONISTA -> ProfileCategory.ADMINISTRATIVE
+    UserRole.PREVENCIONISTA,
+    UserRole.RECURSOS_HUMANOS -> ProfileCategory.ADMINISTRATIVE
 }

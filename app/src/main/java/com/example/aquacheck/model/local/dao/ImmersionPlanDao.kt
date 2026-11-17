@@ -58,4 +58,16 @@ interface ImmersionPlanDao {
     /** Retorna el total de planes. Usado para la carga condicional de datos simulados. */
     @Query("SELECT COUNT(*) FROM immersion_plans")
     suspend fun count(): Int
+
+    /** Obtiene todos los planes pendientes de sincronizar con el servidor central. */
+    @Query("SELECT * FROM immersion_plans WHERE syncStatus = 'PENDING_SYNC'")
+    suspend fun getPendingSyncPlans(): List<ImmersionPlan>
+
+    /** Observa el conteo de planes pendientes de sincronizar. */
+    @Query("SELECT COUNT(*) FROM immersion_plans WHERE syncStatus = 'PENDING_SYNC'")
+    fun observePendingSyncCount(): Flow<Int>
+
+    /** Marca planes como sincronizados exitosamente. */
+    @Query("UPDATE immersion_plans SET syncStatus = 'SYNCED' WHERE id IN (:ids)")
+    suspend fun markAsSynced(ids: List<Int>)
 }

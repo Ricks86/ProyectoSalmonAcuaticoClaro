@@ -24,10 +24,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
@@ -35,6 +35,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -79,10 +80,8 @@ import com.example.aquacheck.viewmodel.AuthViewModel
  * Pantalla de inicio de sesión de AquaCheck (Componente Stateful).
  *
  * Administra el estado de la sesión conectándose a [AuthViewModel].
- * Observa la lista de usuarios precargados en la base de datos local y
- * ofrece dos vías de acceso:
- * 1. Acceso directo por defecto con el rol de "Jefe de Centro".
- * 2. Acceso selectivo para demostraciones mediante un menú contextual sutil en la barra superior.
+ * Permite autenticación real validando correo corporativo y contraseña contra Room,
+ * ofreciendo además el menú rápido "Roles de Prueba" para demostraciones docentes.
  *
  * @param authViewModel ViewModel compartido que gestiona la autenticación y el usuario activo.
  * @param onLoginSuccess Callback de navegación ejecutado cuando la sesión se inicia con éxito.
@@ -97,44 +96,51 @@ fun LoginScreen(
     onToggleTheme: () -> Unit = {}
 ) {
     val users by authViewModel.users.collectAsState()
+    val loginError by authViewModel.loginError.collectAsState()
+    val isLoading by authViewModel.isLoading.collectAsState()
 
     LoginContent(
-        users         = users,
-        onUserSelect  = { user ->
+        users                 = users,
+        loginError            = loginError,
+        isLoading             = isLoading,
+        onLoginWithCredentials = { email, password ->
+            authViewModel.loginWithCredentials(email, password, onSuccess = onLoginSuccess)
+        },
+        onUserSelect          = { user ->
             authViewModel.login(user)
             onLoginSuccess()
         },
-        isDarkTheme   = isDarkTheme,
-        onToggleTheme = onToggleTheme
+        onClearError          = { authViewModel.clearError() },
+        isDarkTheme           = isDarkTheme,
+        onToggleTheme         = onToggleTheme
     )
 }
 
 /**
  * Componente visual puro (Stateless) de la pantalla de Login con estética industrial corporativa.
  *
- * Estructura de diseño:
- * - **Barra superior con margen de sistema (topBar)**: Evita superposiciones con la barra de estado de Android
- *   (reloj, batería y notch) mediante [statusBarsPadding]. Aloja el selector interactivo "Roles de Prueba" y
- *   el conmutador de Modo Sol ☀️ / Modo Bodega 🌙.
- * - **Encabezado Corporativo**: Logo tipográfico "AquaCheck", subtítulo de seguridad y badge de servidor activo.
- * - **Panel de Formulario (Fachada)**: Tarjeta con títulos de bienvenida, campos estilizados para correo/identificador,
- *   contraseña enmascarada, opción de recordar sesión, botón principal CTA naranja y acceso directo a roles de prueba.
- * - **Pie de Página**: Referencia a la regulación de buceo marítimo de Directemar con [navigationBarsPadding].
- *
  * @param users Lista de usuarios simulados disponibles en el sistema.
- * @param onUserSelect Callback invocado para autenticar al usuario seleccionado.
+ * @param loginError Mensaje de error de autenticación si falló el inicio de sesión.
+ * @param isLoading Indica si se está validando la contraseña contra la base de datos.
+ * @param onLoginWithCredentials Callback invocado con (email, password).
+ * @param onUserSelect Callback invocado para autenticar al usuario seleccionado directamente.
+ * @param onClearError Callback para descartar mensaje de error.
  * @param isDarkTheme Estado del tema actual.
  * @param onToggleTheme Callback para alternar entre Modo Sol y Modo Bodega.
  */
 @Composable
 fun LoginContent(
     users: List<User>,
-    onUserSelect: (User) -> Unit,
+    loginError: String? = null,
+    isLoading: Boolean = false,
+    onLoginWithCredentials: (String, String) -> Unit = { _, _ -> },
+    onUserSelect: (User) -> Unit = {},
+    onClearError: () -> Unit = {},
     isDarkTheme: Boolean = true,
     onToggleTheme: () -> Unit = {}
 ) {
     var identifier by rememberSaveable { mutableStateOf("jefe.centro@aquachile.cl") }
-    var password by rememberSaveable { mutableStateOf("••••••••••••") }
+    var password by rememberSaveable { mutableStateOf("Aqua2026!") }
     var rememberDevice by rememberSaveable { mutableStateOf(true) }
     var showTestMenu by remember { mutableStateOf(false) }
 
@@ -142,9 +148,6 @@ fun LoginContent(
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
-            // En LoginScreen con fondo claro (#EDF4FC), los íconos de la barra de estado
-            // deben ser oscuros para contrastar nítidamente (isAppearanceLightStatusBars = true).
-            // En modo oscuro (#050B15), deben ser claros (isAppearanceLightStatusBars = false).
             WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !isDarkTheme
         }
     }
@@ -216,7 +219,7 @@ fun LoginContent(
                             .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), RoundedCornerShape(8.dp))
                     ) {
                         Text(
-                            text       = "Seleccionar Rol de Buceo (MVP)",
+                            text       = "Autocompletar Credenciales y Rol",
                             style      = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color      = MaterialTheme.colorScheme.primary,
@@ -235,7 +238,7 @@ fun LoginContent(
                                             color      = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                            text  = user.role.displayName(),
+                                            text  = "${user.role.displayName()} • ${user.email}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary
                                         )
@@ -251,7 +254,9 @@ fun LoginContent(
                                 },
                                 onClick = {
                                     showTestMenu = false
-                                    onUserSelect(user)
+                                    identifier = user.email
+                                    password = user.password
+                                    onClearError()
                                 }
                             )
                         }
@@ -310,15 +315,47 @@ fun LoginContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        Spacer(modifier = Modifier.height(24.dp))
+                        // Banner de Error de Autenticación
+                        if (loginError != null) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ErrorOutline,
+                                        contentDescription = "Error",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = loginError,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(20.dp))
 
                         val inputColors = aquaTextFieldColors()
 
-                        // Campo 1: Identificador Operativo
+                        // Campo 1: Identificador Operativo (Email)
                         OutlinedTextField(
                             value         = identifier,
-                            onValueChange = { identifier = it },
-                            label         = { Text("Correo Electrónico / Identificador Operativo") },
+                            onValueChange = {
+                                identifier = it
+                                if (loginError != null) onClearError()
+                            },
+                            label         = { Text("Correo Institucional (@aquachile.cl)") },
                             singleLine    = true,
                             leadingIcon   = {
                                 Icon(
@@ -336,7 +373,10 @@ fun LoginContent(
                         // Campo 2: Contraseña de Acceso con ofuscación
                         OutlinedTextField(
                             value                = password,
-                            onValueChange        = { password = it },
+                            onValueChange        = {
+                                password = it
+                                if (loginError != null) onClearError()
+                            },
                             label                = { Text("Contraseña de Acceso") },
                             singleLine           = true,
                             visualTransformation = PasswordVisualTransformation(),
@@ -380,12 +420,9 @@ fun LoginContent(
                         // Botón Principal de Inicio de Sesión (CTA Grande Naranja)
                         Button(
                             onClick = {
-                                val defaultUser = users.find { it.role == UserRole.JEFE_DE_CENTRO }
-                                    ?: users.firstOrNull()
-                                if (defaultUser != null) {
-                                    onUserSelect(defaultUser)
-                                }
+                                onLoginWithCredentials(identifier, password)
                             },
+                            enabled  = !isLoading,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp),
@@ -395,12 +432,20 @@ fun LoginContent(
                                 contentColor   = MaterialTheme.colorScheme.onPrimary
                             )
                         ) {
-                            Text(
-                                text       = "Iniciar Sesión en AquaCheck",
-                                style      = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color      = MaterialTheme.colorScheme.onPrimary
-                            )
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Text(
+                                    text       = "Iniciar Sesión en AquaCheck",
+                                    style      = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color      = MaterialTheme.colorScheme.onPrimary
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
@@ -418,7 +463,7 @@ fun LoginContent(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text       = "Cambiar a otro rol simulado (Buzo, Supervisor...)",
+                                text       = "Cargar credenciales de otro rol (Buzo, RRHH, Supervisor...)",
                                 style      = MaterialTheme.typography.bodySmall,
                                 color      = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold
@@ -448,76 +493,116 @@ fun LoginContent(
 
 /**
  * Encabezado corporativo e industrial con isotipo textual, subtítulo y estado operativo.
- *
- * Proporciona identidad visual inmediata al operador antes de ingresar al módulo de buceo.
  */
 @Composable
-fun CorporateHeader() {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier            = Modifier.fillMaxWidth()
-    ) {
-        // Título de la marca en alta visibilidad
+private fun CorporateHeader() {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // Isotipo / Icono Circular
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .background(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(16.dp)
+                )
+                .border(
+                    width = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                    shape = RoundedCornerShape(16.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text       = "AQ",
+                fontSize   = 24.sp,
+                fontWeight = FontWeight.Black,
+                color      = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Título de la Aplicación
         Text(
-            text          = "AquaCheck",
-            style         = MaterialTheme.typography.headlineLarge.copy(fontSize = 38.sp),
-            fontWeight    = FontWeight.ExtraBold,
-            color         = MaterialTheme.colorScheme.primary,
-            letterSpacing = 1.sp
+            text       = "AquaCheck",
+            style      = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.ExtraBold,
+            color      = MaterialTheme.colorScheme.onBackground
         )
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        // Subtítulo técnico industrial
+        // Subtítulo Operativo
         Text(
-            text          = "BUCEO SEGURO ACUÍCOLA",
-            style         = MaterialTheme.typography.labelLarge,
-            fontWeight    = FontWeight.Bold,
-            color         = MaterialTheme.colorScheme.onSurface,
-            letterSpacing = 2.5.sp
+            text       = "Seguridad y Control de Buceo en Centros Salmoneros",
+            style      = MaterialTheme.typography.bodySmall,
+            color      = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign  = TextAlign.Center
         )
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        // Indicador de estado de conexión segura simulado (Badge de estado operativo)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier          = Modifier
-                .clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.aquaColors.successContainer)
-                .border(BorderStroke(1.dp, MaterialTheme.aquaColors.success), RoundedCornerShape(20.dp))
-                .padding(horizontal = 12.dp, vertical = 6.dp)
+        // Badge de Estado de Conectividad / Servidor Seguro
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.aquaColors.successContainer,
+            border = BorderStroke(1.dp, MaterialTheme.aquaColors.success.copy(alpha = 0.5f))
         ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.aquaColors.success)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text       = "Servidor Seguro Operativo v1.2-MVP",
-                style      = MaterialTheme.typography.labelSmall,
-                color      = MaterialTheme.aquaColors.onSuccessContainer,
-                fontWeight = FontWeight.Medium
-            )
+            Row(
+                modifier          = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.aquaColors.success)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text       = "Servidor Seguro Operativo (Puerto Montt)",
+                    style      = MaterialTheme.typography.labelSmall,
+                    color      = MaterialTheme.aquaColors.onSuccessContainer,
+                    fontWeight = FontWeight.Medium
+                )
+            }
         }
     }
 }
 
-// ─── Previews ─────────────────────────────────────────────────────────────────
-
-@Preview(showBackground = true)
+@Preview(name = "Login - Modo Bodega", showBackground = true)
 @Composable
-fun LoginContentPreview() {
-    AquaCheckTheme {
+private fun LoginScreenDarkPreview() {
+    AquaCheckTheme(darkTheme = true) {
         LoginContent(
             users = listOf(
-                User(1, "Pedro Pablo Gómez", UserRole.BUZO),
-                User(2, "Carlos Mendoza", UserRole.SUPERVISOR),
-                User(4, "Ignacio Silva", UserRole.JEFE_DE_CENTRO)
+                User(
+                    id = 1,
+                    name = "Esteban Morales",
+                    role = UserRole.JEFE_DE_CENTRO,
+                    rut = "15.342.891-K",
+                    email = "jefe.centro@aquachile.cl"
+                )
+            )
+        )
+    }
+}
+
+@Preview(name = "Login - Modo Sol", showBackground = true)
+@Composable
+private fun LoginScreenLightPreview() {
+    AquaCheckTheme(darkTheme = false) {
+        LoginContent(
+            users = listOf(
+                User(
+                    id = 1,
+                    name = "Esteban Morales",
+                    role = UserRole.JEFE_DE_CENTRO,
+                    rut = "15.342.891-K",
+                    email = "jefe.centro@aquachile.cl"
+                )
             ),
-            onUserSelect = {}
+            isDarkTheme = false
         )
     }
 }

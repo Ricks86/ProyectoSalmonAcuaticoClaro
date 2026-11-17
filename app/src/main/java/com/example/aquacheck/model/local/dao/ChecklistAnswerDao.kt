@@ -102,6 +102,14 @@ interface ChecklistAnswerDao {
         LIMIT 3
     """)
     suspend fun getTop3ObservedItems(): List<ItemFrequency>
+
+    /** Obtiene todas las respuestas pendientes de sincronizar. */
+    @Query("SELECT * FROM checklist_answers WHERE syncStatus = 'PENDING_SYNC'")
+    suspend fun getPendingSyncAnswers(): List<ChecklistAnswer>
+
+    /** Marca respuestas como sincronizadas. */
+    @Query("UPDATE checklist_answers SET syncStatus = 'SYNCED' WHERE id IN (:ids)")
+    suspend fun markAsSynced(ids: List<Int>)
 }
 
 /**

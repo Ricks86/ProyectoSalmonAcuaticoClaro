@@ -6,23 +6,22 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Respuesta individual a un [TemplateItem] dentro de un [ChecklistRecord].
+ * Respuesta individual a un [TemplateItem] dentro de un [ChecklistRecord], con metadatos forenses.
  *
- * Es el nivel más granular del modelo de datos: cada ChecklistAnswer registra
- * el veredicto del Supervisor sobre una pregunta específica de seguridad
- * (ej. "¿El regulador de presión está calibrado?" → APROBADO).
- *
- * Si el [TemplateItem] tiene [TemplateItem.requiresPhoto] en `true`, el Supervisor
- * debe proveer el nombre de un archivo de evidencia en [mockImageUri].
+ * Registra el veredicto del Supervisor sobre una pregunta específica de seguridad,
+ * la ruta persistida de la evidencia fotográfica en disco y los metadatos forenses
+ * exigidos por DIRECTEMAR y la pauta técnica EA4:
  *
  * @property id Llave primaria autogenerada.
  * @property recordId FK al [ChecklistRecord] al que pertenece esta respuesta.
- *           Si el record se elimina, las respuestas se eliminan en cascada.
  * @property templateItemId FK al [TemplateItem] (la pregunta) que se está respondiendo.
  * @property status Resultado de la evaluación del Supervisor para este ítem. Ver [AnswerStatus].
- * @property mockImageUri Nombre simulado del archivo de evidencia fotográfica
- *           (ej. "evidencia_regulador.png"). Es `null` si el ítem no requiere foto
- *           o si aún no fue adjuntada.
+ * @property mockImageUri Ruta absoluta del archivo de imagen en disco (`/evidence/...`) o URI persistente.
+ * @property planId Identificador de la faena de inmersión vinculada.
+ * @property equipmentType Clasificación del equipo crítico inspeccionado ([CriticalEquipmentType]).
+ * @property capturedAtTimestamp Marca temporal en milisegundos de la captura de la evidencia.
+ * @property responsibleUserName Nombre y cargo del supervisor responsable de la captura.
+ * @property baselineComparisonNotes Justificación u observaciones técnicas al comparar con la línea base de referencia.
  */
 @Entity(
     tableName = "checklist_answers",
@@ -48,7 +47,14 @@ data class ChecklistAnswer(
     val recordId: Int,
     val templateItemId: Int,
     val status: AnswerStatus,
-    val mockImageUri: String? = null
+    val mockImageUri: String? = null,
+    val planId: Int = 0,
+    val equipmentType: CriticalEquipmentType = CriticalEquipmentType.NONE,
+    val capturedAtTimestamp: Long = 0L,
+    val responsibleUserName: String = "",
+    val baselineComparisonNotes: String = "",
+    val syncStatus: String = "PENDING_SYNC",
+    val operationUuid: String = java.util.UUID.randomUUID().toString()
 )
 
 /**
