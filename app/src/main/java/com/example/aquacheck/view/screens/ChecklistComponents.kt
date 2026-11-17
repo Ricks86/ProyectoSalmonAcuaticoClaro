@@ -714,7 +714,9 @@ fun ChecklistCertificationCard(
     responsibilityError    : String?,
     supervisorSigError     : String?,
     diverSigError          : String?,
-    onResponsibilityChange : (Boolean) -> Unit
+    onResponsibilityChange : (Boolean) -> Unit,
+    isBlocked              : Boolean = false,
+    onConfirm              : () -> Unit = {}
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -852,6 +854,33 @@ fun ChecklistCertificationCard(
                     style    = MaterialTheme.typography.labelSmall,
                     color    = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(start = 44.dp)
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            Button(
+                onClick  = onConfirm,
+                enabled  = !isBlocked,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape    = RoundedCornerShape(10.dp),
+                colors   = ButtonDefaults.buttonColors(
+                    containerColor          = if (isBlocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    disabledContainerColor  = MaterialTheme.colorScheme.surfaceVariant,
+                    disabledContentColor    = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            ) {
+                Icon(
+                    imageVector        = if (isBlocked) Icons.Default.Error else Icons.Default.Check,
+                    contentDescription = null,
+                    modifier           = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text       = if (isBlocked) "Aprobación Bloqueada (Semáforo Rojo)" else "Aprobar y Certificar Faena",
+                    fontWeight = FontWeight.Bold
                 )
             }
         }

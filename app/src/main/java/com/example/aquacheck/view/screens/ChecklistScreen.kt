@@ -339,6 +339,7 @@ fun ChecklistContent(
 
             // ── Sección de Certificación, Dotación y Firma Digital Automática ──
             item {
+                val isBlocked = trafficLightEvaluation?.isApprovalBlocked == true
                 ChecklistCertificationCard(
                     supervisorSignature    = supervisorSignature,
                     diverSignature         = diverSignature,
@@ -346,7 +347,9 @@ fun ChecklistContent(
                     responsibilityError    = responsibilityError,
                     supervisorSigError     = supervisorSigError,
                     diverSigError          = diverSigError,
-                    onResponsibilityChange = onResponsibilityChange
+                    onResponsibilityChange = onResponsibilityChange,
+                    isBlocked              = isBlocked,
+                    onConfirm              = onConfirm
                 )
             }
 

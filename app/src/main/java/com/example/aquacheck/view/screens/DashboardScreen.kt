@@ -105,6 +105,7 @@ fun DashboardScreen(
     val plannedPlans  by dashboardViewModel.plannedPlans.collectAsState()
     val finishedPlans by dashboardViewModel.finishedPlans.collectAsState()
     val pendingAlertsCount by repository.safetyAlertDao.observePendingCount().collectAsState(initial = 0)
+    val envConditions by dashboardViewModel.environmentalConditions.collectAsState()
 
     Box(
         modifier = modifier
@@ -130,7 +131,7 @@ fun DashboardScreen(
                 complianceRate            = dashboardViewModel.complianceRate,
                 photoCount                = dashboardViewModel.photoEvidenceCount,
                 pendingAlertsCount        = pendingAlertsCount,
-                envConditions             = dashboardViewModel.environmentalConditions,
+                envConditions             = envConditions,
                 standbyDiver              = dashboardViewModel.standbyDiverStatus,
                 onNavigateToChecklist     = onNavigateToChecklist,
                 onNavigateToPostDive      = onNavigateToPostDive,
@@ -496,29 +497,57 @@ fun AdminDashboardContent(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 3. Datos Ambientales Simulados (3 indicadores)
+        // 3. Contexto Meteorológico y Marítimo Real (Open-Meteo API Externa)
         Row(
             modifier              = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             AquaMetricCard(
-                title      = "Temp. Agua",
+                title      = "Temp. Aire",
                 value      = envConditions.waterTemp,
                 valueColor = MaterialTheme.colorScheme.primary,
                 modifier   = Modifier.weight(1f)
             )
             AquaMetricCard(
-                title      = "Visibilidad",
-                value      = envConditions.visibility,
+                title      = "Viento Superf.",
+                value      = envConditions.windSpeed,
                 valueColor = MaterialTheme.colorScheme.primary,
                 modifier   = Modifier.weight(1f)
             )
             AquaMetricCard(
-                title      = "Corriente",
-                value      = envConditions.current,
+                title      = "Oleaje Mar",
+                value      = envConditions.waveHeight,
                 valueColor = MaterialTheme.colorScheme.primary,
                 modifier   = Modifier.weight(1f)
             )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Etiqueta explícita de fuente externa (Cumplimiento Obligatorio Anexo Técnico D)
+        Surface(
+            shape    = RoundedCornerShape(8.dp),
+            color    = MaterialTheme.colorScheme.surfaceVariant,
+            border   = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier          = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector        = Icons.Default.Sensors,
+                    contentDescription = "Fuente Externa",
+                    tint               = MaterialTheme.colorScheme.primary,
+                    modifier           = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text  = "🌐 Fuente Externa: Open-Meteo Marine API (Contexto Oceanográfico — No constituye autorización automática de zarpe)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(18.dp))
