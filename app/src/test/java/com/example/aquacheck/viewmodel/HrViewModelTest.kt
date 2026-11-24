@@ -8,7 +8,9 @@ import com.example.aquacheck.model.local.entities.*
 import com.example.aquacheck.model.repository.AquaCheckRepository
 import io.mockk.*
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Before
@@ -146,6 +148,34 @@ class HrViewModelTest {
         } catch (e: IllegalArgumentException) {
             assertTrue(e.message!!.contains("Unknown ViewModel class"))
         }
+    }
+
+    @Test
+    fun `createTemplate valida campos y clona parametros seleccionados`() = runTest {
+        viewModel.createTemplate("", "Comercial", "Pre-Inmersión", listOf(1))
+        assertTrue(viewModel.actionFeedback.value!!.contains("título"))
+
+        viewModel.createTemplate("Plantilla Nueva", "Comercial", "Pre-Inmersión", emptyList())
+        assertTrue(viewModel.actionFeedback.value!!.contains("al menos un parámetro"))
+
+        val templateDao = mockk<com.example.aquacheck.model.local.dao.TemplateDao>(relaxed = true)
+        every { repository.templateDao } returns templateDao
+        coEvery { templateDao.insert(any()) } returns 5L
+        coEvery { templateItemDao.insert(any()) } just Runs
+
+        val sourceItem = TemplateItem(id = 10, templateId = 1, questionText = "¿Filtro OK?")
+        every { templateItemDao.getAll() } returns kotlinx.coroutines.flow.flowOf(listOf(sourceItem))
+        val vm = HrViewModel(repository)
+        val job = backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) {
+            vm.templateItems.collect {}
+        }
+
+        vm.createTemplate("Plantilla Post-Buceo", "Comercial", "Post-Inmersión", listOf(10))
+
+        coVerify(exactly = 1) { templateDao.insert(match { it.title == "Plantilla Post-Buceo" }) }
+        coVerify(exactly = 1) { templateItemDao.insert(match { it.templateId == 5 && it.questionText == "¿Filtro OK?" }) }
+        assertTrue(vm.actionFeedback.value!!.contains("Plantilla 'Plantilla Post-Buceo' creada"))
+        job.cancel()
     }
 
     private class DummyViewModel : androidx.lifecycle.ViewModel()

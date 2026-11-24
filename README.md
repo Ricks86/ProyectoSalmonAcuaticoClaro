@@ -380,7 +380,7 @@ Para cumplir con los estándares de faena marítima sin sobrecargar el peso del 
 
 ## 10. Suite Exhaustiva de Pruebas (>90% Cobertura) y Compose UI Test
 
-La robustez del sistema está acreditada mediante **92 pruebas automatizadas** (87 unitarias Android + 5 pruebas de servicio Spring Boot) sin fallos:
+La robustez del sistema está acreditada mediante **90 pruebas automatizadas** (85 unitarias Android + 5 pruebas de servicio Spring Boot) sin fallos:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
@@ -388,14 +388,14 @@ La robustez del sistema está acreditada mediante **92 pruebas automatizadas** (
 ├───────────────────────────────────┬───────────────┬─────────────────┬──────────────────┤
 │ Módulo / Capa                     │ Pruebas Green │ Cobertura Instr.│ Cobertura Ramas  │
 ├───────────────────────────────────┼───────────────┼─────────────────┼──────────────────┤
-│ com.example.aquacheck.viewmodel   │ 58 tests      │ 90%             │ 69%              │
+│ com.example.aquacheck.viewmodel   │ 56 tests      │ 90%             │ 69%              │
 │ com.example.aquacheck.model.repo  │ 4 tests       │ 93%             │ 75%              │
 │ com.example.aquacheck.model.domain│ 15 tests      │ 90%             │ 83%              │
 │ com.example.aquacheck.model.local │ 8 tests       │ 81%             │ -                │
 │ com.example.aquacheck.data.sync   │ 2 tests       │ -               │ -                │
 │ backend-springboot (Service Tests)│ 5 tests       │ 100% pass       │ -                │
 ├───────────────────────────────────┼───────────────┼─────────────────┼──────────────────┤
-│ TOTAL CONSOLIDADO                 │ 92 tests OK   │ ≥ 90% Lógica    │ 0 Fallos (100%)  │
+│ TOTAL CONSOLIDADO                 │ 90 tests OK   │ ≥ 90% Lógica    │ 0 Fallos (100%)  │
 └───────────────────────────────────┴───────────────┴─────────────────┴──────────────────┘
 ```
 

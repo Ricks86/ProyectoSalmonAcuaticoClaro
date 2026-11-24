@@ -83,7 +83,6 @@ import com.example.aquacheck.view.screens.LoginScreen
 import com.example.aquacheck.view.screens.PlannerScreen
 import com.example.aquacheck.view.screens.PostDiveScreen
 import com.example.aquacheck.view.screens.ProfileScreen
-import com.example.aquacheck.view.screens.ReportsScreen
 import com.example.aquacheck.viewmodel.AlertsPanelViewModel
 import com.example.aquacheck.viewmodel.AuthViewModel
 import com.example.aquacheck.viewmodel.HrViewModel
@@ -109,9 +108,6 @@ object Routes {
 
     /** Historial de inmersiones finalizadas con filtrado por rol. */
     const val HISTORY     = "history"
-
-    /** Informes de rendimiento de seguridad (métricas y Top 3 fallas). */
-    const val REPORTS     = "reports"
 
     /** Gestión de Recursos Humanos, Parámetros Dinámicos y Fichas Médicas. */
     const val HR_MANAGEMENT = "hr_management"
@@ -238,9 +234,6 @@ fun AppNavigation(
             add(BottomNavItem("Planificador", Icons.Default.Edit, onSelect = { navigateTo(Routes.PLANNER) }))
         }
         add(BottomNavItem("Historial", Icons.AutoMirrored.Filled.List, onSelect = { navigateTo(Routes.HISTORY) }))
-        if (!isDiver) {
-            add(BottomNavItem("Informes", Icons.Default.Check, onSelect = { navigateTo(Routes.REPORTS) }))
-        }
         add(BottomNavItem("Perfil", Icons.Default.Person, onSelect = { navigateTo(Routes.PROFILE) }))
     }
 
@@ -252,7 +245,6 @@ fun AppNavigation(
         }
         add(DrawerItem(if (isDiver) "Mi Historial Realizado" else "Historial General", Icons.AutoMirrored.Filled.List, action = { navigateTo(Routes.HISTORY) }))
         if (!isDiver) {
-            add(DrawerItem("Informes de Rendimiento", Icons.Default.Check, action = { navigateTo(Routes.REPORTS) }))
             add(DrawerItem("Alertas Hiperbáricas", Icons.Default.NotificationsActive, action = { navigateTo(Routes.ALERTS_PANEL) }))
         }
         if (activeUser?.role?.canManageHr() == true) {
@@ -349,7 +341,6 @@ fun AppNavigation(
                                 "Inicio"       -> currentRoute == Routes.DASHBOARD
                                 "Planificador" -> currentRoute == Routes.PLANNER
                                 "Historial"    -> currentRoute == Routes.HISTORY
-                                "Informes"     -> currentRoute == Routes.REPORTS
                                 "Perfil"       -> currentRoute == Routes.PROFILE
                                 else           -> false
                             }
@@ -459,24 +450,6 @@ fun AppNavigation(
                     HistoryScreen(
                         repository    = repository,
                         loggedInUser  = user,
-                        paddingValues = innerPadding
-                    )
-                }
-
-                // ── Informes (Ruta Protegida por RBAC) ─────────────────────────────────
-                composable(Routes.REPORTS) {
-                    val user = loggedInUser ?: return@composable
-                    if (user.role.isDiver()) {
-                        LaunchedEffect(Unit) {
-                            navController.navigate(Routes.DASHBOARD) {
-                                popUpTo(Routes.DASHBOARD) { inclusive = true }
-                            }
-                        }
-                        return@composable
-                    }
-
-                    ReportsScreen(
-                        repository    = repository,
                         paddingValues = innerPadding
                     )
                 }
