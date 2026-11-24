@@ -95,7 +95,7 @@ A partir de la defensa anterior (donde las observaciones se centraron exclusivam
 
 ---
 
-## 4. Funcionalidades Principales del Ecosistema
+## 4. Funcionalidades Principales
 
 ### 🔐 1. Control de Acceso Basado en Roles (RBAC)
 Autenticación y comportamiento adaptativo según 5 perfiles definidos por la normativa marítima:
