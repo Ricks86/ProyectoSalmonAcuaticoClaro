@@ -1,4 +1,4 @@
 -------------------------------------------------------------------------------
 Test set: com.aquacheck.backend.service.SafetyValidationServiceTest
 -------------------------------------------------------------------------------
-Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.602 s -- in com.aquacheck.backend.service.SafetyValidationServiceTest
+Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.232 s -- in com.aquacheck.backend.service.SafetyValidationServiceTest

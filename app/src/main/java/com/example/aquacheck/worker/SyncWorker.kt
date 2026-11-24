@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.example.aquacheck.data.preferences.SessionPreferences
 import com.example.aquacheck.model.local.AquaCheckDatabase
 import com.example.aquacheck.model.network.ChecklistAnswerDto
 import com.example.aquacheck.model.network.ChecklistSyncRequestDto
@@ -11,6 +12,7 @@ import com.example.aquacheck.model.network.ImmersionPlanDto
 import com.example.aquacheck.model.network.PostDiveLogDto
 import com.example.aquacheck.model.network.RetrofitClient
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.firstOrNull
 
 /**
  * Worker en segundo plano encargado de la sincronización bidireccional "Modo Alta Mar".
@@ -36,6 +38,11 @@ class SyncWorker(
     }
 
     override suspend fun doWork(): Result {
+        SessionPreferences(applicationContext).backendUrl.firstOrNull()?.let { savedUrl ->
+            if (savedUrl.isNotBlank()) {
+                RetrofitClient.updateBaseUrl(savedUrl)
+            }
+        }
         val database = AquaCheckDatabase.getInstance(applicationContext)
         val api = RetrofitClient.aquaCheckApi
 

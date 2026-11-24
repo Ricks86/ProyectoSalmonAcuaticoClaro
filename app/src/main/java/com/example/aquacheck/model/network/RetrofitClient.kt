@@ -17,9 +17,10 @@ object RetrofitClient {
 
     /**
      * URL base del backend Spring Boot.
-     * `10.0.2.2` apunta al localhost del equipo anfitrión desde el emulador Android de Google.
+     * Apunta a la IP LAN del equipo anfitrión para pruebas en red Wi-Fi desde teléfono físico
+     * (configurable en tiempo de ejecución vía [updateBaseUrl]).
      */
-    var backendBaseUrl: String = "http://10.0.2.2:8080/api/"
+    var backendBaseUrl: String = "http://192.168.1.26:8080/api/"
 
     private val loggingInterceptor: HttpLoggingInterceptor by lazy {
         HttpLoggingInterceptor().apply {
@@ -53,23 +54,51 @@ object RetrofitClient {
         return retrofitInstance!!
     }
 
+    private var apiServiceInstance: AquaCheckApiService? = null
+
     /**
-     * Servicio de la API de AquaCheck.
+     * Servicio de la API de AquaCheck. Se actualiza automáticamente si cambia [backendBaseUrl].
      */
-    val aquaCheckApi: AquaCheckApiService by lazy {
-        getAquaCheckRetrofit().create(AquaCheckApiService::class.java)
+    val aquaCheckApi: AquaCheckApiService
+        get() {
+            if (apiServiceInstance == null) {
+                apiServiceInstance = getAquaCheckRetrofit().create(AquaCheckApiService::class.java)
+            }
+            return apiServiceInstance!!
+        }
+
+    /**
+     * Normaliza una IP o URL ingresada por el usuario (ej. `192.168.43.100`)
+     * al formato completo `http://<ip>:8080/api/`.
+     */
+    fun normalizeBackendUrl(rawInput: String): String {
+        val trimmed = rawInput.trim()
+        if (trimmed.isBlank()) return backendBaseUrl
+        val withScheme = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+            trimmed
+        } else {
+            "http://$trimmed"
+        }
+        val withoutTrailing = withScheme.trimEnd('/')
+        val withPort = if (withoutTrailing.substringAfter("://").contains(":")) {
+            withoutTrailing
+        } else {
+            "$withoutTrailing:8080"
+        }
+        return if (withPort.endsWith("/api")) "$withPort/" else "$withPort/api/"
     }
 
     /**
      * Permite reconfigurar dinámicamente la IP base durante la defensa en caso de usar teléfono físico por Wi-Fi.
      */
     fun updateBaseUrl(newBaseUrl: String) {
-        val sanitized = if (newBaseUrl.endsWith("/")) newBaseUrl else "$newBaseUrl/"
+        val sanitized = normalizeBackendUrl(newBaseUrl)
         backendBaseUrl = sanitized
         retrofitInstance = Retrofit.Builder()
             .baseUrl(sanitized)
             .client(okHttpClient)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
+        apiServiceInstance = retrofitInstance!!.create(AquaCheckApiService::class.java)
     }
 }

@@ -9,6 +9,7 @@ import com.example.aquacheck.model.local.entities.*
 import com.example.aquacheck.model.repository.AquaCheckRepository
 import io.mockk.*
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Before
@@ -165,4 +166,38 @@ class PostDiveViewModelTest {
         assertTrue(viewModel.errorMessage.value!!.contains("valores numéricos válidos"))
         coVerify(exactly = 0) { postDiveLogDao.insert(any()) }
     }
+
+    @Test
+    fun `importCensusTelemetry sin violacion y telemetryEvaluation reactiva`() = runTest {
+        val job = backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.telemetryEvaluation.collect {}
+        }
+        viewModel.importCensusTelemetry(simulateViolation = false)
+
+        assertEquals("26.0", viewModel.depthText.value)
+        assertEquals("18.0", viewModel.descentSpeedText.value)
+        assertEquals("8.2", viewModel.ascentSpeedText.value)
+        assertFalse(viewModel.telemetryEvaluation.value.hasAscentViolation)
+        assertFalse(viewModel.telemetryEvaluation.value.hasDescentViolation)
+
+        viewModel.ascentSpeedText.value = "12.0"
+        assertTrue(viewModel.telemetryEvaluation.value.hasAscentViolation)
+        job.cancel()
+    }
+
+    @Test
+    fun `Factory crea PostDiveViewModel y falla con clase desconocida`() {
+        val factory = PostDiveViewModel.Factory(repository, 1, supervisorUser)
+        val created = factory.create(PostDiveViewModel::class.java)
+        assertEquals(supervisorUser, created.loggedInUser)
+
+        try {
+            factory.create(DummyViewModel::class.java)
+            org.junit.Assert.fail("Debió lanzar IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message!!.contains("Unknown ViewModel class"))
+        }
+    }
+
+    private class DummyViewModel : androidx.lifecycle.ViewModel()
 }

@@ -177,5 +177,86 @@ class ChecklistViewModelTest {
         assertTrue(result)
         coVerify(exactly = 1) { checklistRecordDao.insert(any()) }
         coVerify(exactly = 1) { checklistAnswerDao.insertAll(any()) }
+
+        viewModel.onConfirmHandled()
+        assertFalse(viewModel.checklistConfirmed.value)
     }
+
+    @Test
+    fun `setBaselineComparisonNotes, setSignatures y clearValidationErrorMessage actualizan estado`() {
+        viewModel.setBaselineComparisonNotes(criticalItem.id, "Sin desgaste vs línea base")
+        assertEquals("Sin desgaste vs línea base", viewModel.answers.value[criticalItem.id]?.baselineComparisonNotes)
+
+        viewModel.setSupervisorSignature("Supervisor Firma")
+        viewModel.setDiverSignature("Buzo Firma")
+        assertEquals("Supervisor Firma", viewModel.supervisorSignature.value)
+        assertEquals("Buzo Firma", viewModel.diverSignature.value)
+
+        viewModel.validateChecklist()
+        assertNotNull(viewModel.validationErrorMessage.value)
+        viewModel.clearValidationErrorMessage()
+        assertNull(viewModel.validationErrorMessage.value)
+    }
+
+    @Test
+    fun `validateChecklist bloquea cuando falta evidencia obligatoria o firmas`() {
+        // Caso 1: falta evidencia en item con requiresPhoto = true
+        viewModel.updateAnswer(criticalItem.id, AnswerStatus.APROBADO)
+        viewModel.updateAnswer(standardItem.id, AnswerStatus.APROBADO)
+        assertFalse(viewModel.validateChecklist())
+        assertNotNull(viewModel.answers.value[criticalItem.id]?.observationError)
+
+        // Caso 2: falta firma de supervisor
+        viewModel.setPhotoUri(criticalItem.id, "content://foto_ok")
+        viewModel.setSupervisorSignature("")
+        assertFalse(viewModel.validateChecklist())
+        assertNotNull(viewModel.supervisorSignatureError.value)
+
+        // Caso 3: falta firma de buzo
+        viewModel.setSupervisorSignature("Carlos")
+        viewModel.setDiverSignature("")
+        assertFalse(viewModel.validateChecklist())
+        assertNotNull(viewModel.diverSignatureError.value)
+    }
+
+    @Test
+    fun `setPhotoBitmap registra bitmap y ruta persistida opcional`() {
+        val mockBitmap = mockk<android.graphics.Bitmap>(relaxed = true)
+        viewModel.setPhotoBitmap(criticalItem.id, mockBitmap, null)
+        assertEquals(mockBitmap, viewModel.answers.value[criticalItem.id]?.photoBitmap)
+        assertTrue(viewModel.answers.value[criticalItem.id]?.mockImageUri?.startsWith("camera_capture_") == true)
+
+        viewModel.setPhotoBitmap(criticalItem.id, mockBitmap, "/storage/evidencia.jpg")
+        assertEquals("/storage/evidencia.jpg", viewModel.answers.value[criticalItem.id]?.mockImageUri)
+    }
+
+    @Test
+    fun `cuando plan tiene diverIds vacio usa defaultDiverId y permite setObservation`() = runTest {
+        val planSinBuzos = testPlan.copy(diverIds = "")
+        coEvery { planDao.getById(10) } returns planSinBuzos
+        coEvery { userDao.getById(1) } returns diverUser
+
+        val vm = ChecklistViewModel(repository, 10, ChecklistType.PRE, supervisorUser, defaultDiverId = 1)
+        assertEquals(1, vm.assignedDivers.value.size)
+        assertTrue(vm.diverSignature.value.contains(diverUser.name))
+
+        vm.setObservation(standardItem.id, "Observación menor")
+        assertEquals("Observación menor", vm.answers.value[standardItem.id]?.observation)
+    }
+
+    @Test
+    fun `Factory crea ChecklistViewModel y falla con clase desconocida`() {
+        val factory = ChecklistViewModel.Factory(repository, 10, ChecklistType.PRE, supervisorUser)
+        val created = factory.create(ChecklistViewModel::class.java)
+        assertEquals(supervisorUser, created.loggedInUser)
+
+        try {
+            factory.create(DummyViewModel::class.java)
+            org.junit.Assert.fail("Debió lanzar IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message!!.contains("Unknown ViewModel class"))
+        }
+    }
+
+    private class DummyViewModel : androidx.lifecycle.ViewModel()
 }

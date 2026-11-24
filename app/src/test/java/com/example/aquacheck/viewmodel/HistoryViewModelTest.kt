@@ -1,8 +1,11 @@
 package com.example.aquacheck.viewmodel
 
+import androidx.lifecycle.ViewModel
 import com.example.aquacheck.MainDispatcherRule
+import com.example.aquacheck.model.local.dao.ChecklistAnswerDao
 import com.example.aquacheck.model.local.dao.ChecklistRecordDao
 import com.example.aquacheck.model.local.dao.ImmersionPlanDao
+import com.example.aquacheck.model.local.dao.TemplateItemDao
 import com.example.aquacheck.model.local.entities.*
 import com.example.aquacheck.model.repository.AquaCheckRepository
 import io.mockk.coEvery
@@ -130,4 +133,72 @@ class HistoryViewModelTest {
         assertEquals(1, entries.size)
         assertEquals(ImmersionStatus.FINALIZADA, entries.first().plan.status)
     }
+
+    @Test
+    fun `selectEntryForDetail sin registro emite lista vacia y clearSelectedDetail limpia`() = runTest {
+        val viewModel = HistoryViewModel(repository, supervisor)
+        viewModel.selectEntryForDetail(HistoryEntry(plan = plan1, record = null))
+
+        val detail = viewModel.selectedDetail.value
+        assertEquals(plan1.id, detail?.entry?.plan?.id)
+        assertTrue(detail?.answers?.isEmpty() == true)
+
+        viewModel.clearSelectedDetail()
+        assertEquals(null, viewModel.selectedDetail.value)
+    }
+
+    @Test
+    fun `selectEntryForDetail con registro carga respuestas y detecta fotografias`() = runTest {
+        val answerDao = mockk<ChecklistAnswerDao>(relaxed = true)
+        val itemDao = mockk<TemplateItemDao>(relaxed = true)
+        every { repository.checklistAnswerDao } returns answerDao
+        every { repository.templateItemDao } returns itemDao
+
+        val record = ChecklistRecord(
+            id = 10,
+            immersionPlanId = 1,
+            diverId = 2,
+            supervisorId = 1,
+            type = ChecklistType.PRE,
+            supervisorSignature = "Carlos",
+            diverSignature = "Pedro",
+            timestamp = 1000L
+        )
+        val answers = listOf(
+            ChecklistAnswer(id = 1, recordId = 10, templateItemId = 1, status = AnswerStatus.APROBADO, mockImageUri = "content://media/photo.jpg"),
+            ChecklistAnswer(id = 2, recordId = 10, templateItemId = 2, status = AnswerStatus.OBSERVACION, mockImageUri = "/data/camera_capture_1.png"),
+            ChecklistAnswer(id = 3, recordId = 10, templateItemId = 99, status = AnswerStatus.RECHAZADO, mockImageUri = "Sin foto, solo texto")
+        )
+        every { answerDao.getByRecordId(10) } returns flowOf(answers)
+        coEvery { itemDao.getById(1) } returns TemplateItem(id = 1, templateId = 1, questionText = "¿Maleta aire OK?")
+        coEvery { itemDao.getById(2) } returns TemplateItem(id = 2, templateId = 1, questionText = "¿Filtros OK?")
+        coEvery { itemDao.getById(99) } returns null
+
+        val viewModel = HistoryViewModel(repository, supervisor)
+        viewModel.selectEntryForDetail(HistoryEntry(plan = plan1, record = record))
+
+        val detail = viewModel.selectedDetail.value!!
+        assertEquals(3, detail.answers.size)
+        assertTrue(detail.answers[0].hasPhoto)
+        assertEquals("¿Maleta aire OK?", detail.answers[0].questionText)
+        assertTrue(detail.answers[1].hasPhoto)
+        assertEquals("Ítem de Seguridad #99", detail.answers[2].questionText)
+        assertEquals(false, detail.answers[2].hasPhoto)
+    }
+
+    @Test
+    fun `Factory crea HistoryViewModel y falla con clase desconocida`() {
+        val factory = HistoryViewModel.Factory(repository, supervisor)
+        val created = factory.create(HistoryViewModel::class.java)
+        org.junit.Assert.assertNotNull(created)
+
+        try {
+            factory.create(DummyViewModel::class.java)
+            org.junit.Assert.fail("Debió lanzar IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message!!.contains("Unknown ViewModel class"))
+        }
+    }
+
+    private class DummyViewModel : ViewModel()
 }

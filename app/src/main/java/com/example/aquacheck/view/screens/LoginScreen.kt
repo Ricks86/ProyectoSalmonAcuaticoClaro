@@ -30,7 +30,9 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -54,12 +56,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -68,13 +72,16 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.example.aquacheck.data.preferences.SessionPreferences
 import com.example.aquacheck.model.local.entities.User
 import com.example.aquacheck.model.local.entities.UserRole
 import com.example.aquacheck.model.local.entities.displayName
+import com.example.aquacheck.model.network.RetrofitClient
 import com.example.aquacheck.ui.theme.AquaCheckTheme
 import com.example.aquacheck.ui.theme.aquaColors
 import com.example.aquacheck.ui.theme.aquaTextFieldColors
 import com.example.aquacheck.viewmodel.AuthViewModel
+import kotlinx.coroutines.launch
 
 /**
  * Pantalla de inicio de sesión de AquaCheck (Componente Stateful).
@@ -143,6 +150,10 @@ fun LoginContent(
     var password by rememberSaveable { mutableStateOf("Aqua2026!") }
     var rememberDevice by rememberSaveable { mutableStateOf(true) }
     var showTestMenu by remember { mutableStateOf(false) }
+    var showServerDialog by remember { mutableStateOf(false) }
+    var serverIpInput by remember { mutableStateOf(RetrofitClient.backendBaseUrl) }
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -164,6 +175,18 @@ fun LoginContent(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Botón discreto para configurar IP del servidor Spring Boot en red Wi-Fi
+                IconButton(onClick = {
+                    serverIpInput = RetrofitClient.backendBaseUrl
+                    showServerDialog = true
+                }) {
+                    Icon(
+                        imageVector        = Icons.Default.Settings,
+                        contentDescription = "Configurar IP del servidor",
+                        tint               = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
                 // Conmutador interactivo Modo Sol / Modo Bodega
                 IconButton(onClick = onToggleTheme) {
                     Icon(
@@ -488,6 +511,48 @@ fun LoginContent(
                 )
             }
         }
+    }
+
+    if (showServerDialog) {
+        AlertDialog(
+            onDismissRequest = { showServerDialog = false },
+            title = { Text("IP del Servidor Backend") },
+            text = {
+                Column {
+                    Text(
+                        text = "Ingresa la IP de tu notebook en la red Wi-Fi actual (ej. 192.168.43.100):",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = serverIpInput,
+                        onValueChange = { serverIpInput = it },
+                        singleLine = true,
+                        label = { Text("IP o URL") },
+                        placeholder = { Text("192.168.43.100") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val normalized = RetrofitClient.normalizeBackendUrl(serverIpInput)
+                    RetrofitClient.updateBaseUrl(normalized)
+                    coroutineScope.launch {
+                        SessionPreferences(context).saveBackendUrl(normalized)
+                    }
+                    showServerDialog = false
+                }) {
+                    Text("Guardar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showServerDialog = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 }
 

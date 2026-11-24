@@ -8,7 +8,9 @@ import com.example.aquacheck.model.local.entities.*
 import com.example.aquacheck.model.repository.AquaCheckRepository
 import io.mockk.*
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Before
@@ -129,5 +131,90 @@ class PlannerViewModelTest {
         assertTrue(result)
         assertTrue(viewModel.planSaved.value)
         coVerify(exactly = 1) { planDao.insert(any()) }
+
+        viewModel.onPlanSaveHandled()
+        assertFalse(viewModel.planSaved.value)
     }
+
+    @Test
+    fun `metodos auxiliares de formState agregan, remueven y actualizan campos`() {
+        viewModel.addDiver(buzo1)
+        viewModel.addDiver(buzo1) // duplicado no se agrega
+        assertEquals(1, viewModel.formState.value.selectedDivers.size)
+
+        viewModel.removeDiver(buzo1.id)
+        assertTrue(viewModel.formState.value.selectedDivers.isEmpty())
+
+        viewModel.setSupervisor(supervisor)
+        viewModel.setStandbyDiver(buzoStandby)
+        viewModel.setSelectedDate("20/11/2026")
+        viewModel.setSelectedTime("14:30")
+
+        assertEquals(supervisor, viewModel.formState.value.selectedSupervisor)
+        assertEquals(buzoStandby, viewModel.formState.value.selectedStandbyDiver)
+        assertEquals("20/11/2026", viewModel.formState.value.selectedDate)
+        assertEquals("14:30", viewModel.formState.value.selectedTime)
+    }
+
+    @Test
+    fun `saveNewPlan con parametros individuales valida dotacion faltante sin guardar`() = runTest {
+        viewModel.saveNewPlan(
+            location = "Jaula 302",
+            workType = "Mantenimiento",
+            immersionLevel = ImmersionLevel.BASICO,
+            durationMinutes = 40,
+            tableRecommendations = "Sin novedades",
+            templateId = 1,
+            scheduledDateTime = "21/11/2026 09:00"
+        )
+
+        assertFalse(viewModel.planSaved.value)
+        coVerify(exactly = 0) { planDao.insert(any()) }
+    }
+
+    @Test
+    fun `validateForm falla sin plantilla o sin buzos asignados`() {
+        viewModel.updateFormState(viewModel.formState.value.copy(
+            location = "Jaula 104",
+            workType = "Inspección",
+            duration = "30",
+            selectedTpl = null,
+            selectedDivers = emptyList()
+        ))
+
+        assertFalse(viewModel.validateForm())
+        assertNotNull(viewModel.formState.value.templateError)
+        assertNotNull(viewModel.formState.value.diversError)
+    }
+
+    @Test
+    fun `flujos reactivos de PlannerViewModel exponen usuarios, planes y plantillas`() = runTest {
+        val j1 = backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { viewModel.templates.collect() }
+        val j2 = backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { viewModel.allPlans.collect() }
+        val j3 = backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { viewModel.allUsers.collect() }
+
+        assertEquals(1, viewModel.templates.value.size)
+        assertTrue(viewModel.allPlans.value.isEmpty())
+        assertTrue(viewModel.allUsers.value.isNotEmpty())
+        assertTrue(viewModel.selectedDate.value.isNotBlank())
+        assertTrue(viewModel.selectedTime.value.isNotBlank())
+
+        j1.cancel(); j2.cancel(); j3.cancel()
+    }
+
+    @Test
+    fun `Factory crea PlannerViewModel y falla con clase desconocida`() {
+        val factory = PlannerViewModel.Factory(repository)
+        val created = factory.create(PlannerViewModel::class.java)
+        assertNotNull(created)
+
+        try {
+            factory.create(DummyViewModel::class.java)
+            fail("Debió lanzar IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message!!.contains("Unknown ViewModel class"))
+        }
+    }
+
+    private class DummyViewModel : androidx.lifecycle.ViewModel()
 }
