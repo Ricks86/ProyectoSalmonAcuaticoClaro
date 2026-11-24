@@ -65,6 +65,7 @@ class ChecklistCriticalBlockUiTest {
         // 3. Verificar que el botón de certificar faena quede estrictamente deshabilitado
         composeTestRule
             .onNodeWithText("Aprobación Bloqueada (Semáforo Rojo)")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertIsNotEnabled()
     }

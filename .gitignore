@@ -19,6 +19,8 @@ local.properties
 keystore.properties
 
 # Documentación interna, Guía y Academia Defensa
+/.Defensa3/
+.Defensa3/
 /Guía/
 /Guia/
 Guía/

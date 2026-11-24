@@ -16,7 +16,8 @@
 
 1. [Información General y Presentación del Ecosistema Full-Stack](#1-información-general-y-presentación-del-ecosistema-full-stack)
 2. [Problemática Territorial VcM y Solución Propuesta](#2-problemática-territorial-vcm-y-solución-propuesta)
-3. [Equipo de Desarrollo y Contexto Académico](#3-equipo-de-desarrollo-y-contexto-académico)
+3. [Equipo de Desarrollo, Planificación y Contexto Académico](#3-equipo-de-desarrollo-planificación-y-contexto-académico)
+   * [Cambios y Mejoras para la Eva 3](#cambios-y-mejoras-para-la-eva-3)
 4. [Funcionalidades Principales del Ecosistema](#4-funcionalidades-principales-del-ecosistema)
 5. [Arquitectura del Software, Patrones de Diseño y Modo Offline-First](#5-arquitectura-del-software-patrones-de-diseño-y-modo-offline-first)
 6. [Microservicio Backend Spring Boot 3 y Swagger UI](#6-microservicio-backend-spring-boot-3-y-swagger-ui)
@@ -59,14 +60,38 @@ El buceo acuícola en centros de engorde de salmónidos en el sur de Chile (regi
 
 ---
 
-## 3. Equipo de Desarrollo y Contexto Académico
+## 3. Equipo de Desarrollo, Planificación y Contexto Académico
 
 * **Institución:** Duoc UC — Escuela de Informática y Telecomunicaciones
 * **Asignatura:** DSY1105 — Desarrollo de Aplicaciones Móviles
 * **Sección:** 002D
-* **Equipo:** CriticalCode 4
-* **Líder de Proyecto & Desarrollador Principal:** Juan Fernández (Product Owner & Lead Developer)
+* **Desarrollador (Trabajo Individual):** Juan Fernández (`DuckyRichii`)
 * **Caso de Estudio VcM:** Faenas Acuícolas AquaChile — DIRECTEMAR (Armada de Chile)
+* **Tablero de Planificación (Trello):** [AquaCheck - DSY1105 (Eva 3)](https://trello.com/b/JROZs8xv)
+
+---
+
+### Cambios y Mejoras para la Eva 3
+
+A partir de la defensa anterior (donde las observaciones se centraron exclusivamente en detalles estéticos), el proyecto evolucionó hacia un ecosistema Full-Stack completo cumpliendo todos los requerimientos técnicos de la **Evaluación 3 (EA4 / EA5)**:
+
+* **Correcciones Estéticas y UI/UX (Feedback Defensa Anterior):**
+  * Refinamiento visual en **Material 3** con contraste optimizado para **Modo Bodega 🌙** (baja luminosidad) y **Modo Sol ☀️** (cubierta).
+  * Diálogo modal de auditoría forense en Historial (`HistoryScreen`) con visualización de respuestas y evidencias fotográficas.
+  * Reorganización de componentes y tarjetas de métricas (`DashboardMetricGrid`, `ChecklistComponents`, `PlannerComponents`).
+* **Nuevos Módulos Operativos y Reglas Normativas:**
+  * **Módulo de Prevencionista / RR.HH. (`HrManagementScreen` / `HrViewModel`):** Gestión de parámetros de checklist y fichas médicas simuladas de buzos (edad, IMC, examen preocupacional, puntaje Escuela de Buceo de Calbuco, encuesta preventiva y vigencia de test de esfuerzo).
+  * **Motor Automático de Semáforo (`SafetyTrafficLightEngine`):** Evaluación Verde / Amarillo / Rojo con bloqueo estricto ante buzos > 45 años sin test de esfuerzo vigente, parámetros alterados, equipos críticos «No cumple» o fotografías faltantes.
+  * **Evidencia Fotográfica y Línea Base:** Captura/selección obligatoria para 4 equipos críticos (maleta de suministro de aire, filtros del compresor, aletas y dispositivo Census) con comparación lado a lado frente a fotografía de referencia y notas de inspección.
+  * **Bitácora Post-Inmersión y Panel de Alertas:** Importación telemétrica simulada desde computador **Census** (`PostDiveScreen`), detección automática de excesos (> 24 m/min en descenso o > 9 m/min en ascenso) y generación de alertas inborrables auditables por Jefatura (`AlertsPanelScreen`).
+* **Microservicios Spring Boot 3, Offline-First y Red:**
+  * **Backend Spring Boot 3 + H2 Persistente + Swagger/OpenAPI (`backend-springboot/`):** Endpoints REST CRUD con validación espejo en servidor (`SafetyValidationService.java`).
+  * **Sincronización Offline-First:** Persistencia local en **Room**, preferencias y sesión en **DataStore**, y cola de reintentos idempotente (`operationUuid`) con **WorkManager (`SyncWorker`)**.
+  * **API Externa Oceanográfica:** Consumo de **Open-Meteo Marine API** vía Retrofit en el Dashboard como contexto marítimo.
+  * **Configuración Dinámica de IP en Login (`⚙️`):** Botón discreto en `LoginScreen` persistido en DataStore para apuntar al backend por Wi-Fi/Hotspot desde teléfono físico sin recompilar la APK.
+* **Calidad, Pruebas y Entrega:**
+  * Cobertura JaCoCo **≥ 90%** en `viewmodel`, `repository` y `domain` (87 tests unitarios Android + 5 tests Spring Boot + Compose UI Test `ChecklistCriticalBlockUiTest`).
+  * Configuración segura de firma Release (`signingConfigs` + `keystore.properties.template` excluyendo `.jks` y credenciales de Git).
 
 ---
 
@@ -216,17 +241,32 @@ El flujo de datos garantiza que el usuario nunca quede bloqueado por falta de co
 
 El directorio [`backend-springboot/`](backend-springboot/) contiene el backend corporativo completo listo para su ejecución:
 
-* **Controladores REST:**
-  * `AuthController`: Autenticación y validación de usuarios.
-  * `PlanController`: Gestión de planes de buceo y dotaciones asignadas.
-  * `ChecklistController`: Endpoint transaccional `POST /api/v1/checklists/sync` con validación estricta de seguridad.
-  * `PostDiveLogController`: Registro de telemetría de inmersión y cálculo de velocidades.
-  * `AlertController`: Consulta y visado de alertas de seguridad pendientes por Jefatura.
+* **Endpoints REST Expuestos:**
+
+| Controlador | Método | Ruta | Descripción |
+| :--- | :--- | :--- | :--- |
+| `AuthController` | `POST` | `/api/auth/login` | Autenticación de usuario y validación de rol. |
+| `UserController` | `GET` | `/api/users` | Lista el personal y buzos registrados. |
+| `UserController` | `GET` | `/api/users/{id}` | Obtiene ficha médica y credenciales de un buzo. |
+| `UserController` | `PUT` | `/api/users/{id}` | Actualiza parámetros médicos (edad, IMC, test de esfuerzo). |
+| `PlanController` | `GET` | `/api/plans` | Lista todos los planes de inmersión. |
+| `PlanController` | `GET` | `/api/plans/{id}` | Obtiene el detalle de un plan específico. |
+| `PlanController` | `POST` | `/api/plans` | Registra un nuevo plan de inmersión. |
+| `PlanController` | `PUT` | `/api/plans/{id}` | Actualiza estado o datos de un plan existente. |
+| `ChecklistController` | `GET` | `/api/checklists` | Lista los checklists sincronizados. |
+| `ChecklistController` | `POST` | `/api/checklists` | Valida reglas críticas y sincroniza checklist pre/post inmersión. |
+| `PostDiveLogController` | `GET` | `/api/post-dive-logs` | Lista las bitácoras post-inmersión registradas. |
+| `PostDiveLogController` | `POST` | `/api/post-dive-logs` | Registra bitácora y genera alertas ante velocidades > 24/9 m/min. |
+| `AlertController` | `GET` | `/api/alerts` | Lista alertas críticas de seguridad generadas. |
+| `AlertController` | `GET` | `/api/alerts/{id}` | Consulta detalle de una alerta específica. |
+| `AlertController` | `PUT` | `/api/alerts/{id}/review` | Marca una alerta como revisada por Jefatura (sin eliminarla). |
+
 * **Validación Crítica en Servidor (`SafetyValidationService.java`):**
   * Si un buzo mayor de 45 años carece de test de esfuerzo hiperbárico vigente, el servidor rechaza la petición con código **`HTTP 422 Unprocessable Entity`** y genera automáticamente un registro inborrable en `safety_alerts`.
-  * Si un equipo crítico (`MALETA_AIRE`, `FILTRO_COMPRESOR`, `ALETAS`, `SENSOR_CENSUS`) está evaluado como rechazado o sin fotografía de línea base, se bloquea la sincronización.
-* **Documentación Interactiva:**
-  * Acceso local a la documentación Swagger UI: **`http://localhost:8080/swagger-ui.html`**
+  * Si un equipo crítico (`MALETA_AIRE`, `FILTROS_COMPRESOR`, `ALETAS`, `DISPOSITIVO_CENSUS`, `COMPRESOR`, `BUZO_EMERGENCIA`) está evaluado como `RECHAZADO` o sin fotografía de línea base, se bloquea la sincronización.
+* **Documentación Interactiva (Swagger UI / OpenAPI 3.0):**
+  * Acceso local: **`http://localhost:8080/swagger-ui.html`**
+  * Acceso en red Wi-Fi / Hotspot desde teléfono físico: **`http://<IP_NOTEBOOK>:8080/swagger-ui.html`**
 
 ---
 
@@ -341,7 +381,7 @@ Para cumplir con los estándares de faena marítima sin sobrecargar el peso del 
 
 ## 10. Suite Exhaustiva de Pruebas (>90% Cobertura) y Compose UI Test
 
-La robustez del sistema está acreditada mediante **58 pruebas automatizadas** sin fallos:
+La robustez del sistema está acreditada mediante **92 pruebas automatizadas** (87 unitarias Android + 5 pruebas de servicio Spring Boot) sin fallos:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
@@ -349,13 +389,14 @@ La robustez del sistema está acreditada mediante **58 pruebas automatizadas** s
 ├───────────────────────────────────┬───────────────┬─────────────────┬──────────────────┤
 │ Módulo / Capa                     │ Pruebas Green │ Cobertura Instr.│ Cobertura Ramas  │
 ├───────────────────────────────────┼───────────────┼─────────────────┼──────────────────┤
-│ com.example.aquacheck.model.domain│ 13 tests      │ 90%             │ 83%              │
+│ com.example.aquacheck.viewmodel   │ 58 tests      │ 90%             │ 69%              │
 │ com.example.aquacheck.model.repo  │ 4 tests       │ 93%             │ 75%              │
+│ com.example.aquacheck.model.domain│ 15 tests      │ 90%             │ 83%              │
 │ com.example.aquacheck.model.local │ 8 tests       │ 81%             │ -                │
-│ com.example.aquacheck.viewmodel   │ 24 tests      │ 56% (global)    │ 50%              │
-│ backend-springboot (Service Tests)│ 5 tests       │ 88%             │ 80%              │
+│ com.example.aquacheck.data.sync   │ 2 tests       │ -               │ -                │
+│ backend-springboot (Service Tests)│ 5 tests       │ 100% pass       │ -                │
 ├───────────────────────────────────┼───────────────┼─────────────────┼──────────────────┤
-│ TOTAL CONSOLIDADO                 │ 58 tests OK   │ >90% en Dominio │ 0 Fallos (100%)  │
+│ TOTAL CONSOLIDADO                 │ 92 tests OK   │ ≥ 90% Lógica    │ 0 Fallos (100%)  │
 └───────────────────────────────────┴───────────────┴─────────────────┴──────────────────┘
 ```
 
@@ -417,7 +458,16 @@ cd backend-springboot
 ./gradlew assembleRelease
 ```
 
-> Los APK generados se ubicarán en `app/build/outputs/apk/debug/app-debug.apk` y `app/build/outputs/apk/release/app-release-unsigned.apk` (o firmado con keystore local).
+> Los APK generados se ubicarán en `app/build/outputs/apk/debug/app-debug.apk` y `app/build/outputs/apk/release/app-release.apk` (firmado con tu `keystore.properties` local).
+
+### 4. Instalar la APK Release en el Teléfono Android y Conectar al Backend
+1. **Transferir el APK:** Copia `app/build/outputs/apk/release/app-release.apk` al teléfono físico (mediante cable USB, Google Drive o descarga directa).
+2. **Habilitar instalación:** En el teléfono, abre el archivo `.apk` y, si Android lo solicita, autoriza **"Instalar aplicaciones desconocidas"** para el explorador de archivos o navegador utilizado.
+3. **Completar instalación:** Pulsa **Instalar** y abre **AquaCheck**.
+4. **Conectar por red Wi-Fi / Hotspot:**
+   * Conecta el teléfono y el notebook donde corre Spring Boot a la misma red Wi-Fi (o al Hotspot del teléfono).
+   * En la pantalla de Login de AquaCheck, toca el ícono de configuración (**⚙️**) arriba a la derecha e ingresa la IP local de tu notebook (por ejemplo, `192.168.43.100`).
+   * Pulsa **Guardar**: la app persistirá la URL en DataStore y quedará lista para sincronizar en vivo con Spring Boot y Swagger.
 
 ---
 

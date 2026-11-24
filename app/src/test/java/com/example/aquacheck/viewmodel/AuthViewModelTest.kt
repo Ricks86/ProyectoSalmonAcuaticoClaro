@@ -113,4 +113,20 @@ class AuthViewModelTest {
         assertEquals(testSupervisor, restoredViewModel.loggedInUser.value)
         assertTrue(restoredViewModel.isSessionRestored.value)
     }
+
+    @Test
+    fun `Factory crea AuthViewModel y falla con clase desconocida`() {
+        val factory = AuthViewModel.Factory(repository, sessionPreferences)
+        val created = factory.create(AuthViewModel::class.java)
+        assertNotNull(created)
+
+        try {
+            factory.create(DummyViewModel::class.java)
+            fail("Debió lanzar IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message!!.contains("Unknown ViewModel class"))
+        }
+    }
+
+    private class DummyViewModel : androidx.lifecycle.ViewModel()
 }

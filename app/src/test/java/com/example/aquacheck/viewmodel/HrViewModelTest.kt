@@ -133,4 +133,20 @@ class HrViewModelTest {
 
         assertNull(viewModel.actionFeedback.value)
     }
+
+    @Test
+    fun `Factory crea HrViewModel y falla con clase desconocida`() {
+        val factory = HrViewModel.Factory(repository)
+        val created = factory.create(HrViewModel::class.java)
+        assertNotNull(created)
+
+        try {
+            factory.create(DummyViewModel::class.java)
+            fail("Debió lanzar IllegalArgumentException")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message!!.contains("Unknown ViewModel class"))
+        }
+    }
+
+    private class DummyViewModel : androidx.lifecycle.ViewModel()
 }

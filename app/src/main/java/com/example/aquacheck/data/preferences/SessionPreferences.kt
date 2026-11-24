@@ -46,6 +46,7 @@ class SessionPreferences(private val context: Context) {
         private val KEY_USER_ROLE = stringPreferencesKey("session_user_role")
         private val KEY_USER_EMAIL = stringPreferencesKey("session_user_email")
         private val KEY_OFFLINE_SIMULATION = booleanPreferencesKey("is_offline_simulation_active")
+        private val KEY_BACKEND_URL = stringPreferencesKey("backend_base_url")
     }
 
     /**
@@ -127,6 +128,30 @@ class SessionPreferences(private val context: Context) {
     suspend fun setOfflineSimulation(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[KEY_OFFLINE_SIMULATION] = enabled
+        }
+    }
+
+    /**
+     * Flujo reactivo con la URL base del servidor Spring Boot configurada por el usuario.
+     */
+    val backendUrl: Flow<String?> = context.dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { preferences ->
+            preferences[KEY_BACKEND_URL]
+        }
+
+    /**
+     * Persiste la URL o IP del servidor Spring Boot en DataStore para sobrevivir reinicios.
+     */
+    suspend fun saveBackendUrl(url: String) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_BACKEND_URL] = url
         }
     }
 }
