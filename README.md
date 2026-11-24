@@ -63,9 +63,9 @@ El buceo acuícola en centros de engorde de salmónidos en el sur de Chile (regi
 ## 3. Equipo de Desarrollo, Planificación y Contexto Académico
 
 * **Institución:** Duoc UC — Escuela de Informática y Telecomunicaciones
-* **Asignatura:** DSY1105 — Desarrollo de Aplicaciones Móviles
+* **Asignatura:** Desarrollo de Aplicaciones Móviles
 * **Sección:** 002D
-* **Desarrollador (Trabajo Individual):** Juan Fernández (`DuckyRichii`)
+* **Desarrollador:** Juan Fernández (`DuckyRichii`)
 * **Caso de Estudio VcM:** Faenas Acuícolas AquaChile — DIRECTEMAR (Armada de Chile)
 * **Tablero de Planificación (Trello):** [AquaCheck - DSY1105 (Eva 3)](https://trello.com/b/JROZs8xv)
 
