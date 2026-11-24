@@ -41,9 +41,9 @@ class SyncManager(
      */
     val pendingSyncCount: Flow<Int> = combine(
         repository.immersionPlanDao.observePendingSyncCount(),
-        repository.safetyAlertDao.observePendingCount()
+        repository.safetyAlertDao.observePendingSyncCount()
     ) { pendingPlans, pendingAlerts ->
-        // Agrupa planes y alertas pendientes como indicador principal de cola de red
+        // Agrupa planes y alertas pendientes de sincronización de red
         pendingPlans + pendingAlerts
     }
 

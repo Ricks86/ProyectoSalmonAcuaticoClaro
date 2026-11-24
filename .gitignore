@@ -17,6 +17,8 @@ local.properties
 *.jks
 *.keystore
 keystore.properties
+app/release/
+*.apk
 
 # Documentación interna, Guía y Academia Defensa
 /.Defensa3/

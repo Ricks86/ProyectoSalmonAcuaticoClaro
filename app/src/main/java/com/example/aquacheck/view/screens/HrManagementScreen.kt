@@ -3,6 +3,7 @@ package com.example.aquacheck.view.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -74,6 +76,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -123,6 +126,7 @@ fun HrManagementScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     var showCreateDialog by remember { mutableStateOf(false) }
+    var showCreateTemplateDialog by remember { mutableStateOf(false) }
     var diverToEdit by remember { mutableStateOf<User?>(null) }
 
     LaunchedEffect(feedbackMessage) {
@@ -176,13 +180,19 @@ fun HrManagementScreen(
             )
         },
         floatingActionButton = {
-            if (selectedTabIndex == 0) {
+            if (selectedTabIndex == 0 || selectedTabIndex == 2) {
                 FloatingActionButton(
-                    onClick = { showCreateDialog = true },
+                    onClick = {
+                        if (selectedTabIndex == 0) showCreateDialog = true
+                        else showCreateTemplateDialog = true
+                    },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 ) {
-                    Icon(imageVector = Icons.Default.Add, contentDescription = "Nuevo Parámetro")
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = if (selectedTabIndex == 0) "Nuevo Parámetro" else "Nueva Plantilla"
+                    )
                 }
             }
         }
@@ -234,8 +244,30 @@ fun HrManagementScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Fichas Médicas (${divers.size})",
-                                fontWeight = if (selectedTabIndex == 1) FontWeight.Bold else FontWeight.Normal
+                                text = "Fichas (${divers.size})",
+                                fontWeight = if (selectedTabIndex == 1) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                )
+                Tab(
+                    selected = selectedTabIndex == 2,
+                    onClick = { selectedTabIndex = 2 },
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Description,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Plantillas (${templates.size})",
+                                fontWeight = if (selectedTabIndex == 2) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -243,13 +275,12 @@ fun HrManagementScreen(
             }
 
             // Contenido de la pestaña activa
-            if (selectedTabIndex == 0) {
-                TemplateItemsList(
+            when (selectedTabIndex) {
+                0 -> TemplateItemsList(
                     items = templateItems,
                     onDeleteItem = { hrViewModel.deleteTemplateItem(it) }
                 )
-            } else {
-                DiverProfilesList(
+                1 -> DiverProfilesList(
                     divers = divers,
                     onEditDiver = { diverToEdit = it },
                     onToggleEffortTest = { diver ->
@@ -262,8 +293,24 @@ fun HrManagementScreen(
                         hrViewModel.updateDiverProfile(diver.copy(preventiveSurveyPassed = !diver.preventiveSurveyPassed))
                     }
                 )
+                else -> TemplatesList(
+                    templates = templates,
+                    allItems = templateItems
+                )
             }
         }
+    }
+
+    // Diálogo para Crear Plantilla Pre/Post Inmersión
+    if (showCreateTemplateDialog) {
+        CreateTemplateDialog(
+            availableItems = templateItems,
+            onDismiss = { showCreateTemplateDialog = false },
+            onConfirm = { title, difficulty, workType, selectedIds ->
+                hrViewModel.createTemplate(title, difficulty, workType, selectedIds)
+                showCreateTemplateDialog = false
+            }
+        )
     }
 
     // Diálogo para Crear Parámetro Dinámico
@@ -794,9 +841,6 @@ private fun CreateTemplateItemDialog(
     )
 }
 
-/**
- * Diálogo modal para editar valores fisiológicos y de certificación del buzo.
- */
 @Composable
 private fun EditDiverDialog(
     diver: User,
@@ -860,6 +904,182 @@ private fun EditDiverDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
                 Text("Actualizar Ficha", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
+            }
+        }
+    )
+}
+
+@Composable
+private fun TemplatesList(
+    templates: List<Template>,
+    allItems: List<TemplateItem>
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item { Spacer(modifier = Modifier.height(8.dp)) }
+        items(templates, key = { it.id }) { tpl ->
+            val count = allItems.count { it.templateId == tpl.id }
+            OutlinedCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = tpl.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Tipo: ${tpl.workType}  •  Nivel: ${tpl.difficultyLevel}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = "$count parámetro(s) asignado(s)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+        item { Spacer(modifier = Modifier.height(72.dp)) }
+    }
+}
+
+@Composable
+private fun CreateTemplateDialog(
+    availableItems: List<TemplateItem>,
+    onDismiss: () -> Unit,
+    onConfirm: (title: String, difficulty: String, workType: String, selectedIds: List<Int>) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var workType by remember { mutableStateOf("Pre-Inmersión") }
+    var difficulty by remember { mutableStateOf("Comercial") }
+    val uniqueItems = remember(availableItems) {
+        availableItems.distinctBy { it.questionText }
+    }
+    val selectedIds = remember { mutableStateListOf<Int>() }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nueva Plantilla de Seguridad", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Nombre de la Plantilla") },
+                    placeholder = { Text("Ej. Protocolo Post-Buceo Profundo") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = aquaTextFieldColors()
+                )
+
+                Text("Tipo de Chequeo", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Pre-Inmersión", "Post-Inmersión", "Pre y Post").forEach { option ->
+                        FilterChip(
+                            selected = workType == option,
+                            onClick = { workType = option },
+                            label = { Text(option, fontSize = 11.sp) }
+                        )
+                    }
+                }
+
+                Text("Nivel Operativo", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Básico", "Intermedio", "Comercial").forEach { lvl ->
+                        FilterChip(
+                            selected = difficulty == lvl,
+                            onClick = { difficulty = lvl },
+                            label = { Text(lvl, fontSize = 11.sp) }
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Parámetros (${selectedIds.size}/${uniqueItems.size})",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    TextButton(onClick = {
+                        if (selectedIds.size == uniqueItems.size) selectedIds.clear()
+                        else {
+                            selectedIds.clear()
+                            selectedIds.addAll(uniqueItems.map { it.id })
+                        }
+                    }) {
+                        Text(if (selectedIds.size == uniqueItems.size) "Ninguno" else "Todos")
+                    }
+                }
+
+                uniqueItems.forEach { item ->
+                    val checked = item.id in selectedIds
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (checked) selectedIds.remove(item.id) else selectedIds.add(item.id)
+                            }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = checked,
+                            onCheckedChange = { isChecked ->
+                                if (isChecked) {
+                                    if (!checked) selectedIds.add(item.id)
+                                } else {
+                                    selectedIds.remove(item.id)
+                                }
+                            }
+                        )
+                        Text(
+                            text = item.questionText,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(title, difficulty, workType, selectedIds.toList()) },
+                enabled = title.isNotBlank() && selectedIds.isNotEmpty()
+            ) {
+                Text("Crear Plantilla")
             }
         },
         dismissButton = {

@@ -88,6 +88,19 @@ class AuthViewModelTest {
         assertNull(viewModel.loggedInUser.value)
         assertTrue(viewModel.loginError.value!!.contains("Credenciales incorrectas"))
         coVerify(exactly = 0) { sessionPreferences.saveUserSession(any()) }
+
+        viewModel.clearError()
+        assertNull(viewModel.loginError.value)
+    }
+
+    @Test
+    fun `loginWithCredentials ante excepcion de BD muestra error controlado`() = runTest {
+        coEvery { userDao.authenticate(any(), any()) } throws RuntimeException("DB error")
+
+        viewModel.loginWithCredentials("carlos.mendoza@aquachile.cl", "pass")
+
+        assertTrue(viewModel.loginError.value!!.contains("Error al autenticar: DB error"))
+        assertFalse(viewModel.isLoading.value)
     }
 
     @Test

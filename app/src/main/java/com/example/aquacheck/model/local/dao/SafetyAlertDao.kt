@@ -37,6 +37,9 @@ interface SafetyAlertDao {
     @Query("SELECT COUNT(*) FROM safety_alerts WHERE reviewStatus = 'PENDIENTE_REVISION'")
     fun observePendingCount(): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM safety_alerts WHERE syncStatus = 'PENDING_SYNC'")
+    fun observePendingSyncCount(): Flow<Int>
+
     @Query("""
         UPDATE safety_alerts 
         SET reviewStatus = 'REVISADA_POR_JEFE_CENTRO', 

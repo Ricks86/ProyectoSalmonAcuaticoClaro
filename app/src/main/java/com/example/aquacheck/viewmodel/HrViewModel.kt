@@ -98,6 +98,50 @@ class HrViewModel(private val repository: AquaCheckRepository) : ViewModel() {
     }
 
     /**
+     * Crea una nueva plantilla de seguridad (pre o post inmersión) asociando
+     * copias de los parámetros seleccionados por RRHH / Prevención / Jefatura.
+     */
+    fun createTemplate(
+        title: String,
+        difficultyLevel: String,
+        workType: String,
+        selectedItemIds: List<Int>
+    ) {
+        if (title.isBlank()) {
+            _actionFeedback.value = "El título de la plantilla no puede estar vacío."
+            return
+        }
+        if (selectedItemIds.isEmpty()) {
+            _actionFeedback.value = "Debe seleccionar al menos un parámetro para la plantilla."
+            return
+        }
+
+        viewModelScope.launch {
+            try {
+                val newTemplateId = repository.templateDao.insert(
+                    Template(
+                        title = title.trim(),
+                        difficultyLevel = difficultyLevel.ifBlank { "Comercial" },
+                        workType = workType.ifBlank { "Pre y Post Inmersión" }
+                    )
+                ).toInt()
+
+                val itemsToClone = templateItems.value.filter { it.id in selectedItemIds }
+                itemsToClone.forEach { source ->
+                    repository.templateItemDao.insert(
+                        source.copy(id = 0, templateId = newTemplateId)
+                    )
+                }
+
+                _actionFeedback.value =
+                    "Plantilla '${title.trim()}' creada con ${itemsToClone.size} parámetro(s)."
+            } catch (e: Exception) {
+                _actionFeedback.value = "Error al crear plantilla: ${e.localizedMessage}"
+            }
+        }
+    }
+
+    /**
      * Elimina un parámetro dinámico existente.
      */
     fun deleteTemplateItem(item: TemplateItem) {
