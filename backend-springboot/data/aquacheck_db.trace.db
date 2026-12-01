@@ -1,0 +1,8 @@
+2026-11-26 10:28:08.882467-03:00 jdbc[43]: exception
+org.h2.jdbc.JdbcSQLSyntaxErrorException: Error de Sintaxis en sentencia SQL "[*]IMMERSION_PLANS"; se esperaba "INSERT"
+Syntax error in SQL statement "[*]IMMERSION_PLANS"; expected "INSERT"; SQL statement:
+IMMERSION_PLANS [42001-224]
+2026-11-26 10:28:10.228801-03:00 jdbc[43]: exception
+org.h2.jdbc.JdbcSQLSyntaxErrorException: Error de Sintaxis en sentencia SQL "[*]IMMERSION_PLANS"; se esperaba "INSERT"
+Syntax error in SQL statement "[*]IMMERSION_PLANS"; expected "INSERT"; SQL statement:
+IMMERSION_PLANS [42001-224]
