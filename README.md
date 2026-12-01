@@ -63,9 +63,9 @@ El buceo acuícola en centros de engorde de salmónidos en el sur de Chile (regi
 ## 3. Equipo de Desarrollo, Planificación y Contexto Académico
 
 * **Institución:** Duoc UC — Escuela de Informática y Telecomunicaciones
-* **Asignatura:** DSY1105 — Desarrollo de Aplicaciones Móviles
+* **Asignatura:** Desarrollo de Aplicaciones Móviles
 * **Sección:** 002D
-* **Equipo de Desarrollo:** Juan Fernández (`DuckyRichii`) y colaborador (`Ricks86`)
+* **Desarrollador:** Juan Fernández (`DuckyRichii`)
 * **Caso de Estudio VcM:** Faenas Acuícolas AquaChile — DIRECTEMAR (Armada de Chile)
 * **Tablero de Planificación (Trello):** [AquaCheck - DSY1105 (Eva 3)](https://trello.com/b/JROZs8xv)
 
@@ -89,7 +89,7 @@ El buceo acuícola en centros de engorde de salmónidos en el sur de Chile (regi
 
 ### Cambios y Mejoras para la Eva 3
 
-A partir de la defensa anterior (donde las observaciones se centraron exclusivamente en detalles estéticos), el proyecto evolucionó hacia un ecosistema Full-Stack completo cumpliendo todos los requerimientos técnicos de la **Evaluación 3 (EA4 / EA5)**:
+A partir de la defensa anterior (donde las observaciones se centraron exclusivamente en detalles estéticos), el proyecto evolucionó hacia un ecosistema Full-Stack completo cumpliendo todos los requerimientos técnicos de la **Evaluación 3**:
 
 * **Correcciones Estéticas y UI/UX (Feedback Defensa Anterior):**
   * Refinamiento visual en **Material 3** con contraste optimizado para **Modo Bodega 🌙** (baja luminosidad) y **Modo Sol ☀️** (cubierta).
@@ -104,7 +104,6 @@ A partir de la defensa anterior (donde las observaciones se centraron exclusivam
   * **Backend Spring Boot 3 + H2 Persistente + Swagger/OpenAPI (`backend-springboot/`):** Endpoints REST CRUD con validación espejo en servidor (`SafetyValidationService.java`).
   * **Sincronización Offline-First:** Persistencia local en **Room**, preferencias y sesión en **DataStore**, y cola de reintentos idempotente (`operationUuid`) con **WorkManager (`SyncWorker`)**.
   * **API Externa Oceanográfica:** Consumo de **Open-Meteo Marine API** vía Retrofit en el Dashboard como contexto marítimo.
-  * **Configuración Dinámica de IP en Login (`⚙️`):** Botón discreto en `LoginScreen` persistido en DataStore para apuntar al backend por Wi-Fi/Hotspot desde teléfono físico sin recompilar la APK.
 * **Calidad, Pruebas y Entrega:**
   * Cobertura JaCoCo **≥ 90%** en `viewmodel`, `repository` y `domain` (87 tests unitarios Android + 5 tests Spring Boot + Compose UI Test `ChecklistCriticalBlockUiTest`).
   * Configuración segura de firma Release (`signingConfigs` + `keystore.properties.template` excluyendo `.jks` y credenciales de Git).
