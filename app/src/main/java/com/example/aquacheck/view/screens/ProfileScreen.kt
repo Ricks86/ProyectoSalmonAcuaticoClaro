@@ -20,12 +20,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -34,7 +36,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +50,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aquacheck.model.local.entities.User
 import com.example.aquacheck.model.local.entities.UserRole
 import com.example.aquacheck.model.local.entities.isDiver
+import com.example.aquacheck.model.local.entities.simulatedDocuments
 import com.example.aquacheck.model.repository.AquaCheckRepository
 import com.example.aquacheck.ui.theme.AquaCheckTheme
 import com.example.aquacheck.ui.theme.aquaColors
@@ -194,6 +199,90 @@ fun DiverProfileContent(
                     subtitle   = "Registradas",
                     valueColor = MaterialTheme.colorScheme.onSurface,
                     modifier   = Modifier.weight(0.9f)
+                )
+            }
+        }
+
+        // ── 2.5 Ficha de Habilitación, Centros, Descanso 24h y Carpeta Documental (EFT) ──
+        item {
+            var showDocsDialog by remember { mutableStateOf(false) }
+            val inRest = com.example.aquacheck.model.domain.SafetyTrafficLightEngine.isDiverInRestPeriod(user.lastDiveTimestamp)
+            val nextAvail = com.example.aquacheck.model.domain.SafetyTrafficLightEngine.formatNextAvailableDateTime(user.lastDiveTimestamp)
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape    = RoundedCornerShape(12.dp),
+                colors   = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border   = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text       = "📂 Ficha de Habilitación y Carpeta Documental",
+                        style      = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color      = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text  = "Centros asociados: ${user.centersCsv}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text  = "Escuela de Buceo: ${user.diveSchoolGrade} (Puntaje: ${user.calbucoSchoolScore}/100)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text       = "Estado: ${if (user.isEnabled) "HABILITADO" else "NO HABILITADO"}",
+                        style      = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color      = if (user.isEnabled) MaterialTheme.aquaColors.success else MaterialTheme.colorScheme.error
+                    )
+                    Text(
+                        text       = if (inRest) "⏱️ En descanso obligatorio 24 h — Próx. disponibilidad: $nextAvail" else "✅ Descanso 24 h cumplido — Disponible para inmersión",
+                        style      = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color      = if (inRest) MaterialTheme.colorScheme.error else MaterialTheme.aquaColors.success
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    OutlinedButton(
+                        onClick  = { showDocsDialog = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Consultar Carpeta Documental (AST y Médicos Simulados)")
+                    }
+                }
+            }
+
+            if (showDocsDialog) {
+                val docs = user.simulatedDocuments()
+                AlertDialog(
+                    onDismissRequest = { showDocsDialog = false },
+                    title = {
+                        Text("Carpeta Documental — ${user.name}", fontWeight = FontWeight.Bold)
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            docs.forEach { doc ->
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(doc.category, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                        Text(doc.title, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                                        Text("Fecha: ${doc.issueDate} • Estado: ${doc.status}", style = MaterialTheme.typography.labelSmall)
+                                        Text(doc.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(onClick = { showDocsDialog = false }) {
+                            Text("Cerrar")
+                        }
+                    }
                 )
             }
         }

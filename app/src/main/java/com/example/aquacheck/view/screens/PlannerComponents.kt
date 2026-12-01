@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,6 +36,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -324,6 +327,84 @@ fun NewPlanFormTab(
                 fontWeight = FontWeight.SemiBold,
                 color      = MaterialTheme.colorScheme.onSurface
             )
+        }
+
+        if (formState.portClosedError != null) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors   = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    border   = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+                ) {
+                    Text(
+                        text       = "⚓ ${formState.portClosedError}",
+                        style      = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color      = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier   = Modifier.padding(12.dp)
+                    )
+                }
+            }
+        }
+
+        // ── Centro Acuícola y Rango de Profundidad (Requerimiento EFT) ────────
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors   = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape    = RoundedCornerShape(12.dp),
+                border   = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text       = "📍 Centro Acuícola",
+                        style      = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color      = MaterialTheme.colorScheme.primary
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement   = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("Centro Melinka", "Centro Huito", "Centro Quellón", "Centro Calbuco").forEach { center ->
+                            FilterChip(
+                                selected = formState.centerName == center,
+                                onClick  = { onFormChange(formState.copy(centerName = center)) },
+                                label    = { Text(center, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Text(
+                        text       = "📏 Rango de Profundidad",
+                        style      = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color      = MaterialTheme.colorScheme.primary
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement   = Arrangement.spacedBy(6.dp)
+                    ) {
+                        com.example.aquacheck.model.local.entities.DepthRange.entries.forEach { range ->
+                            FilterChip(
+                                selected = formState.depthRange == range,
+                                onClick  = { onFormChange(formState.copy(depthRange = range)) },
+                                label    = { Text(range.label, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                    if (formState.depthRange.requiresEquipmentPhoto) {
+                        Text(
+                            text       = "⚠️ Sobre 20 m: fotografía de maleta/equipo obligatoria para cerrar la faena.",
+                            style      = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color      = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
         }
 
         // ── Recurso Nativo 1: Selector de Fecha y Hora de la Faena ─────────────

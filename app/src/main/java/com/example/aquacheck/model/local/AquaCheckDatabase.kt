@@ -19,6 +19,8 @@ import com.example.aquacheck.model.local.entities.ChecklistAnswer
 import com.example.aquacheck.model.local.entities.ChecklistRecord
 import com.example.aquacheck.model.local.entities.ChecklistType
 import com.example.aquacheck.model.local.entities.CriticalEquipmentType
+import com.example.aquacheck.model.local.entities.DepthRange
+import com.example.aquacheck.model.local.entities.FaenaResult
 import com.example.aquacheck.model.local.entities.ImmersionLevel
 import com.example.aquacheck.model.local.entities.ImmersionPlan
 import com.example.aquacheck.model.local.entities.ImmersionStatus
@@ -57,6 +59,12 @@ class AquaCheckConverters {
 
     @TypeConverter fun fromCriticalEquipmentType(value: CriticalEquipmentType): String = value.name
     @TypeConverter fun toCriticalEquipmentType(value: String): CriticalEquipmentType = CriticalEquipmentType.valueOf(value)
+
+    @TypeConverter fun fromDepthRange(value: DepthRange): String = value.name
+    @TypeConverter fun toDepthRange(value: String): DepthRange = DepthRange.valueOf(value)
+
+    @TypeConverter fun fromFaenaResult(value: FaenaResult): String = value.name
+    @TypeConverter fun toFaenaResult(value: String): FaenaResult = FaenaResult.valueOf(value)
 }
 
 /**
@@ -75,7 +83,7 @@ class AquaCheckConverters {
         PostDiveLog::class,
         SafetyAlert::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(AquaCheckConverters::class)

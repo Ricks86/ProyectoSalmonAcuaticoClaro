@@ -74,9 +74,13 @@ fun PlannerScreen(
     repository           : AquaCheckRepository,
     onNavigateBack       : () -> Unit,
     onNavigateToChecklist: (planId: Int, type: ChecklistType) -> Unit,
-    paddingValues        : PaddingValues = PaddingValues()
+    paddingValues        : PaddingValues = PaddingValues(),
+    isPortClosed         : Boolean = false
 ) {
     val viewModel: PlannerViewModel = viewModel(factory = PlannerViewModel.Factory(repository))
+    LaunchedEffect(isPortClosed) {
+        viewModel.setPortClosed(isPortClosed)
+    }
     val allPlans   by viewModel.allPlans.collectAsState()
     val templates  by viewModel.templates.collectAsState()
     val allUsers   by viewModel.allUsers.collectAsState()

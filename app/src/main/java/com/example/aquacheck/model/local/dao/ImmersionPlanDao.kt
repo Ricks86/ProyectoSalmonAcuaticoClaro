@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import com.example.aquacheck.model.local.entities.FaenaResult
 import com.example.aquacheck.model.local.entities.ImmersionPlan
 import com.example.aquacheck.model.local.entities.ImmersionStatus
 import kotlinx.coroutines.flow.Flow
@@ -54,6 +55,10 @@ interface ImmersionPlanDao {
      */
     @Query("UPDATE immersion_plans SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: Int, status: ImmersionStatus)
+
+    /** Actualiza el estado y el resultado visible de la faena tras el pre-chequeo o cierre. */
+    @Query("UPDATE immersion_plans SET status = :status, finalResult = :finalResult WHERE id = :id")
+    suspend fun updateStatusAndResult(id: Int, status: ImmersionStatus, finalResult: FaenaResult)
 
     /** Retorna el total de planes. Usado para la carga condicional de datos simulados. */
     @Query("SELECT COUNT(*) FROM immersion_plans")

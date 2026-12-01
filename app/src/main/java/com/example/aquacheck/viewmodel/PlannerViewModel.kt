@@ -3,6 +3,9 @@ package com.example.aquacheck.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.aquacheck.model.domain.SafetyTrafficLightEngine
+import com.example.aquacheck.model.local.entities.DepthRange
+import com.example.aquacheck.model.local.entities.FaenaResult
 import com.example.aquacheck.model.local.entities.ImmersionLevel
 import com.example.aquacheck.model.local.entities.ImmersionPlan
 import com.example.aquacheck.model.local.entities.ImmersionStatus
@@ -141,9 +144,46 @@ class PlannerViewModel(private val repository: AquaCheckRepository) : ViewModel(
         )
     }
 
+    /** Lista oficial de centros ficticios de AquaChile disponibles para faenas. */
+    val availableCenters: List<String> = listOf(
+        "Centro Melinka",
+        "Centro Huito",
+        "Centro Quellón",
+        "Centro Calbuco"
+    )
+
+    /** Actualiza el estado de Capitanía de Puerto (Abierto / Cerrado por mal clima). */
+    fun setPortClosed(closed: Boolean) {
+        _formState.value = _formState.value.copy(
+            isPortClosed = closed,
+            portClosedError = if (closed) {
+                "Capitanía de Puerto CERRADA por mal clima: el inicio o cierre de faenas está bloqueado."
+            } else null
+        )
+    }
+
+    /** Actualiza el centro acuícola seleccionado para la faena. */
+    fun setCenterName(center: String) {
+        _formState.value = _formState.value.copy(centerName = center)
+    }
+
+    /** Actualiza el rango de profundidad (1-10 m, 11-20 m, 21-30 m, 31-40 m). */
+    fun setDepthRange(range: DepthRange) {
+        _formState.value = _formState.value.copy(depthRange = range)
+    }
+
     /** Agrega un buzo a la lista de buzos principales asignados a la inmersión. */
     fun addDiver(diver: User) {
         val current = _formState.value
+        val assignmentErrors = SafetyTrafficLightEngine.validateDiverAssignment(
+            divers = listOf(diver),
+            standbyDiver = current.selectedStandbyDiver,
+            isPortClosed = false
+        )
+        if (assignmentErrors.isNotEmpty()) {
+            _formState.value = current.copy(diversError = assignmentErrors.joinToString("\n"))
+            return
+        }
         if (!current.selectedDivers.any { it.id == diver.id }) {
             _formState.value = current.copy(
                 selectedDivers = current.selectedDivers + diver,
@@ -233,17 +273,36 @@ class PlannerViewModel(private val repository: AquaCheckRepository) : ViewModel(
             "Debe asignar un supervisor para la inmersión"
         } else null
 
-        val divError = if (current.selectedDivers.isEmpty()) {
-            "Debe asignar al menos un buzo a la faena"
-        } else null
+        val divError = when {
+            current.selectedDivers.isEmpty() -> "Debe asignar al menos un buzo a la faena"
+            else -> {
+                val diverIssues = SafetyTrafficLightEngine.validateDiverAssignment(
+                    divers = current.selectedDivers,
+                    standbyDiver = null,
+                    isPortClosed = false
+                )
+                if (diverIssues.isNotEmpty()) diverIssues.joinToString("\n") else null
+            }
+        }
 
-        val standbyError = if (current.selectedStandbyDiver == null) {
-            "Debe asignar un buzo de emergencia en standby"
+        val standbyError = when {
+            current.selectedStandbyDiver == null -> "Debe asignar un buzo de emergencia en standby"
+            current.selectedDivers.any { it.id == current.selectedStandbyDiver.id } ->
+                "El buzo de emergencia debe ser distinto del buzo principal"
+            !current.selectedStandbyDiver.isEnabled ->
+                "El buzo de emergencia ${current.selectedStandbyDiver.name} no está habilitado"
+            SafetyTrafficLightEngine.isDiverInRestPeriod(current.selectedStandbyDiver.lastDiveTimestamp) ->
+                "El buzo de emergencia ${current.selectedStandbyDiver.name} está en descanso de 24 h (Próx: ${SafetyTrafficLightEngine.formatNextAvailableDateTime(current.selectedStandbyDiver.lastDiveTimestamp)})"
+            else -> null
+        }
+
+        val portError = if (current.isPortClosed) {
+            "Capitanía de Puerto CERRADA por mal clima: no se puede iniciar ni cerrar la faena."
         } else null
 
         val hasErrors = locError != null || workError != null || durError != null ||
                 dateError != null || tplError != null || supError != null ||
-                divError != null || standbyError != null
+                divError != null || standbyError != null || portError != null
 
         _formState.value = current.copy(
             locationError     = locError,
@@ -253,7 +312,8 @@ class PlannerViewModel(private val repository: AquaCheckRepository) : ViewModel(
             templateError     = tplError,
             supervisorError   = supError,
             diversError       = divError,
-            standbyDiverError = standbyError
+            standbyDiverError = standbyError,
+            portClosedError   = portError
         )
 
         return !hasErrors
@@ -290,7 +350,10 @@ class PlannerViewModel(private val repository: AquaCheckRepository) : ViewModel(
                     status               = ImmersionStatus.PLANIFICADA,
                     supervisorId         = validState.selectedSupervisor?.id,
                     diverIds             = diverIdsStr,
-                    standbyDiverId       = validState.selectedStandbyDiver?.id
+                    standbyDiverId       = validState.selectedStandbyDiver?.id,
+                    centerName           = validState.centerName,
+                    depthRange           = validState.depthRange,
+                    finalResult          = FaenaResult.PENDIENTE
                 )
             )
             _planSaved.value = true
@@ -381,6 +444,9 @@ data class PlanFormState(
     val selectedSupervisor  : User? = null,
     val selectedDivers      : List<User> = emptyList(),
     val selectedStandbyDiver: User? = null,
+    val centerName          : String = "Centro Melinka",
+    val depthRange          : DepthRange = DepthRange.RANGO_11_20,
+    val isPortClosed        : Boolean = false,
     val locationError       : String? = null,
     val workTypeError       : String? = null,
     val durationError       : String? = null,
@@ -388,10 +454,11 @@ data class PlanFormState(
     val templateError       : String? = null,
     val supervisorError     : String? = null,
     val diversError         : String? = null,
-    val standbyDiverError   : String? = null
+    val standbyDiverError   : String? = null,
+    val portClosedError     : String? = null
 ) : java.io.Serializable {
     val hasErrors: Boolean
         get() = locationError != null || workTypeError != null || durationError != null ||
                 dateTimeError != null || templateError != null || supervisorError != null ||
-                diversError != null || standbyDiverError != null
+                diversError != null || standbyDiverError != null || portClosedError != null
 }

@@ -31,8 +31,61 @@ data class User(
     val calbucoSchoolScore: Int = 90,
     val preventiveSurveyPassed: Boolean = true,
     val effortTestValid: Boolean = true,
-    val syncStatus: String = "SYNCED"
+    val syncStatus: String = "SYNCED",
+    val centersCsv: String = "Centro Melinka, Centro Huito",
+    val isEnabled: Boolean = true,
+    val lastDiveTimestamp: Long? = null,
+    val diveSchoolGrade: String = "Buzo Comercial — Escuela Calbuco"
 ) : java.io.Serializable
+
+/**
+ * Documento simulado dentro de la carpeta documental del buzo (fichas AST y antecedentes médicos).
+ * Solo contiene datos ficticios/simulados para fines académicos.
+ */
+data class SimulatedDiverDocument(
+    val id: String,
+    val title: String,
+    val category: String, // "Ficha AST" o "Documento Médico Simulado"
+    val issueDate: String,
+    val status: String,
+    val summary: String
+)
+
+/**
+ * Genera la lista de centros asociados al buzo a partir de [User.centersCsv].
+ */
+fun User.assignedCenters(): List<String> =
+    centersCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+
+/**
+ * Genera la carpeta documental simulada (fichas AST y documentos médicos ficticios) del buzo.
+ */
+fun User.simulatedDocuments(): List<SimulatedDiverDocument> = listOf(
+    SimulatedDiverDocument(
+        id = "AST-${id}-01",
+        title = "Ficha AST N° ${100 + id} — Análisis Seguro de Trabajo (Faena Submarina)",
+        category = "Ficha AST",
+        issueDate = "2026-11-28",
+        status = if (preventiveSurveyPassed) "Vigente / Firmada" else "Pendiente de Revisión",
+        summary = "Evaluación de riesgos en jaula, corrientes, rescate en superficie y chequeo umbilical (Simulado)."
+    ),
+    SimulatedDiverDocument(
+        id = "MED-${id}-01",
+        title = "Certificado Médico Hiperbárico y Preocupacional (Simulado)",
+        category = "Documento Médico Simulado",
+        issueDate = "2026-10-15",
+        status = if (preOccupationalExamValid) "Apto para Inmersión" else "Vencido / No Apto",
+        summary = "IMC: $bmi | Edad: $age años | Test de Esfuerzo: ${if (effortTestValid) "Vigente" else "Pendiente"} (Datos ficticios)."
+    ),
+    SimulatedDiverDocument(
+        id = "ESC-${id}-01",
+        title = "Acreditación Escuela de Buceo ($diveSchoolGrade)",
+        category = "Certificación Académica",
+        issueDate = "2025-08-20",
+        status = if (calbucoSchoolScore >= 70) "Aprobado ($calbucoSchoolScore/100 pts)" else "Puntaje Insuficiente ($calbucoSchoolScore/100)",
+        summary = "Registro simulado de grado y puntaje de escuela de buceo para habilitación en faenas."
+    )
+)
 
 /**
  * Cargos operativos reconocidos en las faenas de buceo de AquaChile.

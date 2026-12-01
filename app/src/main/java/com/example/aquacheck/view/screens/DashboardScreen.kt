@@ -94,6 +94,8 @@ fun DashboardScreen(
     isOfflineSimulated    : Boolean = false,
     pendingSyncCount      : Int = 0,
     onToggleOfflineSimulation: () -> Unit = {},
+    isPortClosedSimulated : Boolean = false,
+    onTogglePortClosedSimulation: () -> Unit = {},
     modifier              : Modifier = Modifier
 ) {
     val dashboardViewModel: DashboardViewModel = viewModel(
@@ -120,7 +122,9 @@ fun DashboardScreen(
                 finishedCount             = finishedPlans.size,
                 isOfflineSimulated        = isOfflineSimulated,
                 pendingSyncCount          = pendingSyncCount,
-                onToggleOfflineSimulation = onToggleOfflineSimulation
+                onToggleOfflineSimulation = onToggleOfflineSimulation,
+                isPortClosedSimulated     = isPortClosedSimulated,
+                onTogglePortClosedSimulation = onTogglePortClosedSimulation
             )
         } else {
             AdminDashboardContent(
@@ -138,7 +142,9 @@ fun DashboardScreen(
                 onNavigateToAlerts        = onNavigateToAlerts,
                 isOfflineSimulated        = isOfflineSimulated,
                 pendingSyncCount          = pendingSyncCount,
-                onToggleOfflineSimulation = onToggleOfflineSimulation
+                onToggleOfflineSimulation = onToggleOfflineSimulation,
+                isPortClosedSimulated     = isPortClosedSimulated,
+                onTogglePortClosedSimulation = onTogglePortClosedSimulation
             )
         }
     }
@@ -249,6 +255,8 @@ fun DiverDashboardContent(
     isOfflineSimulated        : Boolean = false,
     pendingSyncCount          : Int = 0,
     onToggleOfflineSimulation : () -> Unit = {},
+    isPortClosedSimulated     : Boolean = false,
+    onTogglePortClosedSimulation: () -> Unit = {},
     modifier                  : Modifier = Modifier
 ) {
     Column(
@@ -395,6 +403,8 @@ fun AdminDashboardContent(
     isOfflineSimulated        : Boolean = false,
     pendingSyncCount          : Int = 0,
     onToggleOfflineSimulation : () -> Unit = {},
+    isPortClosedSimulated     : Boolean = false,
+    onTogglePortClosedSimulation: () -> Unit = {},
     modifier                  : Modifier = Modifier
 ) {
     Column(
@@ -409,6 +419,50 @@ fun AdminDashboardContent(
             pendingCount = pendingSyncCount,
             onToggleOffline = onToggleOfflineSimulation
         )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Banner Estado Capitanía de Puerto (Abierto / Cerrado por mal clima)
+        OutlinedCard(
+            modifier = Modifier.fillMaxWidth(),
+            shape    = RoundedCornerShape(12.dp),
+            colors   = CardDefaults.outlinedCardColors(
+                containerColor = if (isPortClosedSimulated) MaterialTheme.colorScheme.errorContainer else MaterialTheme.aquaColors.successContainer
+            ),
+            border   = BorderStroke(
+                width = 1.dp,
+                color = if (isPortClosedSimulated) MaterialTheme.colorScheme.error else MaterialTheme.aquaColors.success
+            )
+        ) {
+            Row(
+                modifier          = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text       = if (isPortClosedSimulated) "⚓ Capitanía de Puerto: CERRADO (Mal Clima)" else "⚓ Capitanía de Puerto: ABIERTO",
+                        style      = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color      = if (isPortClosedSimulated) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.aquaColors.onSuccessContainer
+                    )
+                    Text(
+                        text  = if (isPortClosedSimulated) {
+                            "Faenas bloqueadas para inicio o cierre por restricción marítima."
+                        } else {
+                            "Zarpe habilitado. Fuente: Open-Meteo + Simulación Capitanía."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isPortClosedSimulated) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.aquaColors.onSuccessContainer
+                    )
+                }
+                Switch(
+                    checked         = isPortClosedSimulated,
+                    onCheckedChange = { onTogglePortClosedSimulation() }
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(14.dp))
 

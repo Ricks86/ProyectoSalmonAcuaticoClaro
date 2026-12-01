@@ -173,6 +173,7 @@ fun AppNavigation(
     val isSessionRestored by authViewModel.isSessionRestored.collectAsState()
 
     val isOfflineSimulated by sessionPreferences.isOfflineSimulation.collectAsState(initial = false)
+    val isPortClosedSimulated by sessionPreferences.isPortClosedSimulation.collectAsState(initial = false)
     val pendingSyncCount by syncManager.pendingSyncCount.collectAsState(initial = 0)
 
     // Redirección automática si hay sesión persistida en DataStore y estamos en pantalla de Login
@@ -415,6 +416,10 @@ fun AppNavigation(
                         pendingSyncCount          = pendingSyncCount,
                         onToggleOfflineSimulation = {
                             scope.launch { syncManager.toggleOfflineSimulation() }
+                        },
+                        isPortClosedSimulated     = isPortClosedSimulated,
+                        onTogglePortClosedSimulation = {
+                            scope.launch { sessionPreferences.setPortClosedSimulation(!isPortClosedSimulated) }
                         }
                     )
                 }
@@ -434,6 +439,7 @@ fun AppNavigation(
                     PlannerScreen(
                         repository            = repository,
                         paddingValues         = innerPadding,
+                        isPortClosed          = isPortClosedSimulated,
                         onNavigateBack        = { navController.popBackStack() },
                         onNavigateToChecklist = { planId, type ->
                             scope.launch { drawerState.close() }
@@ -573,6 +579,7 @@ fun AppNavigation(
                         planId         = planId,
                         checklistType  = checkType,
                         loggedInUser   = user,
+                        isPortClosed   = isPortClosedSimulated,
                         onNavigateBack = { navController.popBackStack() },
                         onFinish       = {
                             navController.navigate(Routes.DASHBOARD) {

@@ -30,6 +30,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -511,6 +512,16 @@ fun HistoryDetailDialog(
                 )
             ) {
                 Text("Cerrar", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            OutlinedButton(
+                onClick = {
+                    com.example.aquacheck.utils.PdfReportGenerator.generateAndShareFaenaPdf(ctx, detail)
+                }
+            ) {
+                Text("📄 Informe PDF", fontWeight = FontWeight.SemiBold)
             }
         }
     )
