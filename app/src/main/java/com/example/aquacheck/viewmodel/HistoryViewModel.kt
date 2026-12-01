@@ -58,6 +58,19 @@ class HistoryViewModel(
     private val _selectedStatusFilter = MutableStateFlow<ImmersionStatus?>(null)
     val selectedStatusFilter: StateFlow<ImmersionStatus?> = _selectedStatusFilter.asStateFlow()
 
+    /**
+     * Filtro seleccionado por centro acuícola (null = todos los centros).
+     */
+    private val _selectedCenterFilter = MutableStateFlow<String?>(null)
+    val selectedCenterFilter: StateFlow<String?> = _selectedCenterFilter.asStateFlow()
+
+    val availableCenters: List<String> = listOf(
+        "Centro Melinka",
+        "Centro Huito",
+        "Centro Quellón",
+        "Centro Calbuco"
+    )
+
     // ─── Estado del Detalle de Auditoría ──────────────────────────────────────
 
     /**
@@ -87,8 +100,9 @@ class HistoryViewModel(
         repository.immersionPlanDao.getAll(),
         repository.checklistRecordDao.getAll(),
         _searchQuery,
-        _selectedStatusFilter
-    ) { plans, records, query, statusFilter ->
+        _selectedStatusFilter,
+        _selectedCenterFilter
+    ) { plans, records, query, statusFilter, centerFilter ->
         val isDiver = loggedInUser.role == UserRole.BUZO || loggedInUser.role == UserRole.BUZO_DE_EMERGENCIA
 
         plans.mapNotNull { plan ->
@@ -109,6 +123,14 @@ class HistoryViewModel(
 
             // 2. Filtro Combinado por Estado de Inmersión (TODOS, PLANIFICADA, EN_CURSO, FINALIZADA)
             if (statusFilter != null && plan.status != statusFilter) {
+                return@mapNotNull null
+            }
+
+            // 2.1 Filtro Combinado por Centro Acuícola
+            if (centerFilter != null &&
+                !plan.centerName.equals(centerFilter, ignoreCase = true) &&
+                !plan.location.contains(centerFilter, ignoreCase = true)
+            ) {
                 return@mapNotNull null
             }
 
@@ -146,6 +168,13 @@ class HistoryViewModel(
      */
     fun onStatusFilterChange(status: ImmersionStatus?) {
         _selectedStatusFilter.value = status
+    }
+
+    /**
+     * Cambia el filtro por centro acuícola. Despierta reactivamente a [combine].
+     */
+    fun onCenterFilterChange(center: String?) {
+        _selectedCenterFilter.value = center
     }
 
     // ─── Visualización de Detalle y Auditoría (IE 2.2.2) ──────────────────────

@@ -7,6 +7,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -27,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -47,6 +50,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.ui.platform.LocalContext
 import com.example.aquacheck.model.domain.TrafficLightEvaluation
+import com.example.aquacheck.ui.theme.aquaColors
 import com.example.aquacheck.utils.EvidenceFileManager
 import com.example.aquacheck.model.local.entities.AnswerStatus
 import com.example.aquacheck.model.local.entities.ChecklistType
@@ -81,6 +85,7 @@ fun ChecklistScreen(
     checklistType : ChecklistType,
     loggedInUser  : User,
     defaultDiverId: Int = 1,
+    isPortClosed  : Boolean = false,
     onNavigateBack: () -> Unit = {},
     onFinish      : () -> Unit
 ) {
@@ -89,6 +94,9 @@ fun ChecklistScreen(
             repository, planId, checklistType, loggedInUser, defaultDiverId
         )
     )
+    LaunchedEffect(isPortClosed) {
+        viewModel.setPortClosed(isPortClosed)
+    }
 
     val plan                   by viewModel.plan.collectAsState()
     val items                  by viewModel.items.collectAsState()
@@ -293,10 +301,33 @@ fun ChecklistContent(
                 ChecklistHeader(plan = plan, title = checklistTitle)
             }
 
-            // ── Semáforo de Seguridad en Vivo (Sprint 11) ───────────────────────
+            // ── Semáforo de Seguridad en Vivo (Sprint 11) + Resultado Visible EFT ──
             trafficLightEvaluation?.let { evaluation ->
                 item {
-                    SafetyTrafficLightCard(evaluation = evaluation)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = when (evaluation.toFaenaResult()) {
+                                com.example.aquacheck.model.local.entities.FaenaResult.APROBADA_PARA_REVISION -> MaterialTheme.aquaColors.successContainer
+                                com.example.aquacheck.model.local.entities.FaenaResult.OBSERVADA -> MaterialTheme.aquaColors.warningContainer
+                                else -> MaterialTheme.colorScheme.errorContainer
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Resultado Faena (${plan.centerName} • ${plan.depthRange.label}): ${evaluation.toFaenaResult().displayLabel.uppercase()}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = when (evaluation.toFaenaResult()) {
+                                    com.example.aquacheck.model.local.entities.FaenaResult.APROBADA_PARA_REVISION -> MaterialTheme.aquaColors.onSuccessContainer
+                                    com.example.aquacheck.model.local.entities.FaenaResult.OBSERVADA -> MaterialTheme.aquaColors.onWarningContainer
+                                    else -> MaterialTheme.colorScheme.onErrorContainer
+                                },
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                        SafetyTrafficLightCard(evaluation = evaluation)
+                    }
                 }
             }
 

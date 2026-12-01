@@ -76,15 +76,25 @@ class ChecklistViewModel(
 
     private val safetyEngine = SafetyTrafficLightEngine()
 
+    private val _isPortClosed = MutableStateFlow(false)
+
+    /** Actualiza el estado de Capitanía de Puerto (Abierto / Cerrado por mal clima). */
+    fun setPortClosed(closed: Boolean) {
+        _isPortClosed.value = closed
+    }
+
     /**
      * Evaluación en tiempo real del Semáforo de Seguridad.
-     * Cruza de forma reactiva la dotación de buzos, los parámetros del checklist y las respuestas ingresadas.
+     * Cruza de forma reactiva la dotación de buzos, los parámetros del checklist,
+     * el rango de profundidad (>20 m) y el estado de Capitanía de Puerto.
      */
     val trafficLightEvaluation: StateFlow<TrafficLightEvaluation> = combine(
         _assignedDivers,
         _items,
-        _answers
-    ) { divers, items, answers ->
+        _answers,
+        _plan,
+        _isPortClosed
+    ) { divers, items, answers, currentPlan, portClosed ->
         val safetyAnswers = answers.mapValues { (_, draft) ->
             SafetyAnswerInput(
                 itemId = draft.itemId,
@@ -97,7 +107,9 @@ class ChecklistViewModel(
             divers = divers,
             items = items,
             answers = safetyAnswers,
-            supervisorName = loggedInUser.name
+            supervisorName = loggedInUser.name,
+            depthRange = currentPlan?.depthRange ?: com.example.aquacheck.model.local.entities.DepthRange.RANGO_11_20,
+            isPortClosed = portClosed
         )
     }.stateIn(
         scope = viewModelScope,
@@ -421,12 +433,21 @@ class ChecklistViewModel(
             }
             repository.checklistAnswerDao.insertAll(finalAnswers)
 
-            // 3. Actualizar estado del plan según ciclo de vida DIRECTEMAR
+            // 3. Actualizar estado del plan y resultado visible (Aprobada para revisión / Observada / Bloqueda)
             val nextStatus = when (checklistType) {
                 ChecklistType.PRE  -> ImmersionStatus.EN_CURSO
                 ChecklistType.POST -> ImmersionStatus.FINALIZADA
             }
-            repository.immersionPlanDao.updateStatus(planId, nextStatus)
+            val result = trafficLightEvaluation.value.toFaenaResult()
+            repository.immersionPlanDao.updateStatusAndResult(planId, nextStatus, result)
+
+            // 3.1 Registrar marca de última inmersión para la regla de descanso de 24 horas
+            if (nextStatus == ImmersionStatus.FINALIZADA) {
+                val nowTs = System.currentTimeMillis()
+                _assignedDivers.value.forEach { diver ->
+                    repository.userDao.update(diver.copy(lastDiveTimestamp = nowTs))
+                }
+            }
 
             // 4. Notificar a la UI
             _checklistConfirmed.value = true

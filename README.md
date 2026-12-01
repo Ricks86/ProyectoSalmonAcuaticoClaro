@@ -65,9 +65,25 @@ El buceo acuícola en centros de engorde de salmónidos en el sur de Chile (regi
 * **Institución:** Duoc UC — Escuela de Informática y Telecomunicaciones
 * **Asignatura:** DSY1105 — Desarrollo de Aplicaciones Móviles
 * **Sección:** 002D
-* **Desarrollador (Trabajo Individual):** Juan Fernández (`DuckyRichii`)
+* **Equipo de Desarrollo:** Juan Fernández (`DuckyRichii`) y colaborador (`Ricks86`)
 * **Caso de Estudio VcM:** Faenas Acuícolas AquaChile — DIRECTEMAR (Armada de Chile)
 * **Tablero de Planificación (Trello):** [AquaCheck - DSY1105 (Eva 3)](https://trello.com/b/JROZs8xv)
+
+---
+
+### Mejoras Consolidadas para Evaluación Final Transversal (EFT)
+
+* **Reglas de Negocio Críticas (`SafetyTrafficLightEngine` / `PlannerViewModel`):**
+  * **Rangos de Profundidad:** `1-10 m`, `11-20 m`, `21-30 m` y `31-40 m`. Sobre **20 metros**, la fotografía de maleta/equipo es obligatoria para cerrar la faena.
+  * **Descanso Obligatorio de 24 Horas:** Bloqueo automático del buzo tras participar en una inmersión, calculando y mostrando la fecha/hora de próxima disponibilidad.
+  * **Capitanía de Puerto (Abierto / Cerrado por mal clima):** Consulta Open-Meteo Marine + estado académico simulado persistido en DataStore que bloquea el inicio o cierre de faenas cuando el puerto está cerrado.
+  * **Habilitación, Buzo de Emergencia y Resultados Visibles:** Validación de habilitación y puntaje de escuela, exigencia de buzo de emergencia distinto al principal, y dictamen explícito (`Aprobada para revisión`, `Observada` o `Bloqueada`).
+* **Ficha del Buzo, Carpeta Documental e Historial por Centro:**
+  * Asociación de buzos a múltiples centros con historial único filtrable por centro (`HistoryViewModel` + `combine`).
+  * Consulta de **Carpeta Documental** en `ProfileScreen` con fichas AST y documentos médicos simulados (datos 100% ficticios).
+* **Informe Formal de Faena en PDF (`PdfReportGenerator`):**
+  * Generación nativa con `PdfDocument` y descarga/compartición mediante `FileProvider` desde el detalle de cada faena en Historial.
+* **APK Firmada:** Incluida en [`app/release/AquaCheck.apk`](app/release/AquaCheck.apk) (generada con `./gradlew assembleRelease` usando `keystore.properties` local excluido de Git).
 
 ---
 

@@ -47,6 +47,7 @@ class SessionPreferences(private val context: Context) {
         private val KEY_USER_EMAIL = stringPreferencesKey("session_user_email")
         private val KEY_OFFLINE_SIMULATION = booleanPreferencesKey("is_offline_simulation_active")
         private val KEY_BACKEND_URL = stringPreferencesKey("backend_base_url")
+        private val KEY_PORT_CLOSED_SIMULATION = booleanPreferencesKey("is_port_closed_simulation")
     }
 
     /**
@@ -152,6 +153,30 @@ class SessionPreferences(private val context: Context) {
     suspend fun saveBackendUrl(url: String) {
         context.dataStore.edit { preferences ->
             preferences[KEY_BACKEND_URL] = url
+        }
+    }
+
+    /**
+     * Flujo reactivo del estado simulado de Capitanía de Puerto (Abierto / Cerrado por mal clima).
+     */
+    val isPortClosedSimulation: Flow<Boolean> = context.dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { preferences ->
+            preferences[KEY_PORT_CLOSED_SIMULATION] ?: false
+        }
+
+    /**
+     * Activa o desactiva la simulación de puerto cerrado por mal clima para pruebas y defensa.
+     */
+    suspend fun setPortClosedSimulation(closed: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_PORT_CLOSED_SIMULATION] = closed
         }
     }
 }

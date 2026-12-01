@@ -114,7 +114,10 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
                     preOccupationalExamValid = true,
                     calbucoSchoolScore       = 92,
                     preventiveSurveyPassed   = true,
-                    effortTestValid          = true
+                    effortTestValid          = true,
+                    centersCsv               = "Centro Melinka, Centro Huito, Centro Quellón",
+                    isEnabled                = true,
+                    diveSchoolGrade          = "Buzo Comercial — Calbuco (92 pts)"
                 ),
                 // Buzo de Emergencia: Acreditado y listo en superficie
                 User(
@@ -128,7 +131,10 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
                     preOccupationalExamValid = true,
                     calbucoSchoolScore       = 88,
                     preventiveSurveyPassed   = true,
-                    effortTestValid          = true
+                    effortTestValid          = true,
+                    centersCsv               = "Centro Melinka, Centro Huito",
+                    isEnabled                = true,
+                    diveSchoolGrade          = "Buzo de Emergencia — Calbuco (88 pts)"
                 ),
                 // Supervisor de Buceo
                 User(
@@ -186,7 +192,28 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
                     preOccupationalExamValid = true,
                     calbucoSchoolScore       = 85,
                     preventiveSurveyPassed   = true,
-                    effortTestValid          = false // ¡Sin test de esfuerzo vigente!
+                    effortTestValid          = false, // ¡Sin test de esfuerzo vigente!
+                    centersCsv               = "Centro Huito, Centro Calbuco",
+                    isEnabled                = false,
+                    diveSchoolGrade          = "Buzo Comercial — Calbuco (85 pts)"
+                ),
+                // Buzo 3: Caso en descanso obligatorio de 24 horas (inmersión hace 4 horas)
+                User(
+                    id                       = 8,
+                    name                     = "Diego Soto",
+                    role                     = UserRole.BUZO,
+                    email                    = "diego.soto@aquachile.cl",
+                    password                 = "Aqua2026!",
+                    age                      = 31,
+                    bmi                      = 24.0,
+                    preOccupationalExamValid = true,
+                    calbucoSchoolScore       = 89,
+                    preventiveSurveyPassed   = true,
+                    effortTestValid          = true,
+                    centersCsv               = "Centro Melinka, Centro Quellón",
+                    isEnabled                = true,
+                    lastDiveTimestamp        = System.currentTimeMillis() - (4L * 60L * 60L * 1000L),
+                    diveSchoolGrade          = "Buzo Especialista — Calbuco (89 pts)"
                 )
             )
         )
@@ -298,6 +325,24 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
                     requiresObservation  = false,
                     importanceLevel      = ImportanceLevel.INFORMATIVO,
                     equipmentType        = CriticalEquipmentType.NONE
+                ),
+                // 9. Condiciones de entorno y señalización (EFT)
+                TemplateItem(
+                    templateId           = idCosecha,
+                    questionText         = "¿Las condiciones de entorno (corriente/oleaje) y señalización marítima (bandera Alfa) están conformes?",
+                    requiresPhoto        = false,
+                    requiresObservation  = true,
+                    importanceLevel      = ImportanceLevel.CRITICO_BLOQUEANTE,
+                    equipmentType        = CriticalEquipmentType.NONE
+                ),
+                // 10. Oxígeno de emergencia (EFT)
+                TemplateItem(
+                    templateId           = idCosecha,
+                    questionText         = "¿El equipo de oxígeno medicinal de emergencia cuenta con carga completa y mascarilla operativa?",
+                    requiresPhoto        = false,
+                    requiresObservation  = true,
+                    importanceLevel      = ImportanceLevel.CRITICO_BLOQUEANTE,
+                    equipmentType        = CriticalEquipmentType.NONE
                 )
             )
         )
@@ -362,7 +407,10 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
                     status               = ImmersionStatus.PLANIFICADA,
                     supervisorId         = 3,
                     diverIds             = "1", // Buzo 1: Carlos Mendoza (Verde)
-                    standbyDiverId       = 2
+                    standbyDiverId       = 2,
+                    centerName           = "Centro Melinka",
+                    depthRange           = com.example.aquacheck.model.local.entities.DepthRange.RANGO_21_30,
+                    finalResult          = com.example.aquacheck.model.local.entities.FaenaResult.PENDIENTE
                 ),
                 ImmersionPlan(
                     date                 = "2026-11-11",
@@ -377,7 +425,10 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
                     status               = ImmersionStatus.EN_CURSO,
                     supervisorId         = 3,
                     diverIds             = "7", // Buzo 2: Marcelo Castro (Crítico >45)
-                    standbyDiverId       = 2
+                    standbyDiverId       = 2,
+                    centerName           = "Centro Huito",
+                    depthRange           = com.example.aquacheck.model.local.entities.DepthRange.RANGO_11_20,
+                    finalResult          = com.example.aquacheck.model.local.entities.FaenaResult.BLOQUEADA
                 ),
                 ImmersionPlan(
                     date                 = "2026-11-10",
@@ -392,7 +443,10 @@ class AquaCheckRepository(private val db: AquaCheckDatabase) {
                     status               = ImmersionStatus.FINALIZADA,
                     supervisorId         = 3,
                     diverIds             = "1",
-                    standbyDiverId       = 2
+                    standbyDiverId       = 2,
+                    centerName           = "Centro Quellón",
+                    depthRange           = com.example.aquacheck.model.local.entities.DepthRange.RANGO_31_40,
+                    finalResult          = com.example.aquacheck.model.local.entities.FaenaResult.APROBADA_PARA_REVISION
                 )
             )
         )

@@ -60,8 +60,32 @@ data class ImmersionPlan(
     val diverIds: String = "",
     val standbyDiverId: Int? = null,
     val syncStatus: String = "PENDING_SYNC",
-    val operationUuid: String = java.util.UUID.randomUUID().toString()
+    val operationUuid: String = java.util.UUID.randomUUID().toString(),
+    val centerName: String = "Centro Melinka",
+    val depthRange: DepthRange = DepthRange.RANGO_11_20,
+    val finalResult: FaenaResult = FaenaResult.PENDIENTE
 ) : java.io.Serializable
+
+/**
+ * Rangos de profundidad exigidos por AquaChile para la planificación de faenas.
+ * Sobre 20 metros ([RANGO_21_30] y [RANGO_31_40]), la fotografía de maleta/equipo es obligatoria.
+ */
+enum class DepthRange(val label: String, val requiresEquipmentPhoto: Boolean) {
+    RANGO_1_10("1-10 m", false),
+    RANGO_11_20("11-20 m", false),
+    RANGO_21_30("21-30 m", true),
+    RANGO_31_40("31-40 m", true)
+}
+
+/**
+ * Resultado visible del pre-chequeo y validación de restricciones de la faena.
+ */
+enum class FaenaResult(val displayLabel: String) {
+    PENDIENTE("Pendiente"),
+    APROBADA_PARA_REVISION("Aprobada para revisión"),
+    OBSERVADA("Observada"),
+    BLOQUEADA("Bloqueada")
+}
 
 /**
  * Categoría técnica de la inmersión según profundidad y complejidad de la faena.

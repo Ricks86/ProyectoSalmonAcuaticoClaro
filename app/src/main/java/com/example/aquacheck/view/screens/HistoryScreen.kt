@@ -74,6 +74,7 @@ fun HistoryScreen(
     val historyEntries       by viewModel.entries.collectAsState()
     val searchQuery          by viewModel.searchQuery.collectAsState()
     val selectedStatusFilter by viewModel.selectedStatusFilter.collectAsState()
+    val selectedCenterFilter by viewModel.selectedCenterFilter.collectAsState()
     val selectedAuditDetail  by viewModel.selectedDetail.collectAsState()
 
     Box(
@@ -85,9 +86,12 @@ fun HistoryScreen(
             entries              = historyEntries,
             searchQuery          = searchQuery,
             selectedStatusFilter = selectedStatusFilter,
+            selectedCenterFilter = selectedCenterFilter,
+            availableCenters     = viewModel.availableCenters,
             userRole             = loggedInUser.role,
             onQueryChange        = { viewModel.onSearchQueryChange(it) },
             onStatusFilterChange = { viewModel.onStatusFilterChange(it) },
+            onCenterFilterChange = { viewModel.onCenterFilterChange(it) },
             onEntryClick         = { entry -> viewModel.selectEntryForDetail(entry) }
         )
 
@@ -109,9 +113,12 @@ fun HistoryContent(
     entries             : List<HistoryEntry>,
     searchQuery         : String,
     selectedStatusFilter: ImmersionStatus?,
+    selectedCenterFilter: String? = null,
+    availableCenters    : List<String> = emptyList(),
     userRole            : UserRole,
     onQueryChange       : (String) -> Unit,
     onStatusFilterChange: (ImmersionStatus?) -> Unit,
+    onCenterFilterChange: (String?) -> Unit = {},
     onEntryClick        : (entry: HistoryEntry) -> Unit,
     modifier            : Modifier = Modifier
 ) {
@@ -200,6 +207,27 @@ fun HistoryContent(
                         selectedBorderColor = MaterialTheme.colorScheme.primary
                     )
                 )
+            }
+        }
+
+        // ── Filtro combinado por Centro Acuícola (EFT) ───────────────────────
+        if (availableCenters.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FilterChip(
+                        selected = selectedCenterFilter == null,
+                        onClick  = { onCenterFilterChange(null) },
+                        label    = { Text("Todos los centros", style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+                items(availableCenters) { center ->
+                    FilterChip(
+                        selected = selectedCenterFilter == center,
+                        onClick  = { onCenterFilterChange(center) },
+                        label    = { Text(center, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
             }
         }
 

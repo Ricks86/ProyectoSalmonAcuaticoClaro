@@ -17,8 +17,8 @@ local.properties
 *.jks
 *.keystore
 keystore.properties
-app/release/
-*.apk
+app/build/outputs/apk/
+!app/release/AquaCheck.apk
 
 # Documentación interna, Guía y Academia Defensa
 /.Defensa3/

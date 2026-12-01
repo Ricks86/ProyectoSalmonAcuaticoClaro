@@ -1,9 +1,14 @@
 package com.example.aquacheck.model.domain
 
 import com.example.aquacheck.model.local.entities.AnswerStatus
+import com.example.aquacheck.model.local.entities.DepthRange
+import com.example.aquacheck.model.local.entities.FaenaResult
 import com.example.aquacheck.model.local.entities.ImportanceLevel
 import com.example.aquacheck.model.local.entities.TemplateItem
 import com.example.aquacheck.model.local.entities.User
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Color resultante del análisis del Semáforo de Seguridad de AquaCheck.
@@ -50,7 +55,14 @@ data class TrafficLightEvaluation(
     val reasons: List<String>,
     val evaluatedAtTimestamp: Long = System.currentTimeMillis(),
     val validatorName: String = "Sistema Automático AquaCheck"
-)
+) {
+    /** Mapea el dictamen del semáforo al estado visible exigido para la faena. */
+    fun toFaenaResult(): FaenaResult = when (color) {
+        TrafficLightColor.VERDE -> FaenaResult.APROBADA_PARA_REVISION
+        TrafficLightColor.AMARILLO -> FaenaResult.OBSERVADA
+        TrafficLightColor.ROJO -> FaenaResult.BLOQUEADA
+    }
+}
 
 /**
  * Motor de Reglas de Negocio para el Semáforo de Seguridad de Faenas de Buceo.
@@ -65,23 +77,96 @@ data class TrafficLightEvaluation(
  */
 class SafetyTrafficLightEngine {
 
+    companion object {
+        /** Regla de descanso obligatorio tras una inmersión: 24 horas en milisegundos. */
+        const val REST_PERIOD_MILLIS: Long = 24L * 60L * 60L * 1000L
+
+        /** Determina si el buzo aún se encuentra dentro del período de descanso de 24 horas. */
+        fun isDiverInRestPeriod(
+            lastDiveTimestamp: Long?,
+            nowMillis: Long = System.currentTimeMillis()
+        ): Boolean {
+            if (lastDiveTimestamp == null) return false
+            val elapsed = nowMillis - lastDiveTimestamp
+            return elapsed in 0 until REST_PERIOD_MILLIS
+        }
+
+        /** Calcula el timestamp exacto en que el buzo vuelve a estar disponible (+24 h). */
+        fun nextAvailableTimestamp(lastDiveTimestamp: Long?): Long? =
+            lastDiveTimestamp?.plus(REST_PERIOD_MILLIS)
+
+        /** Formatea la fecha y hora de próxima disponibilidad para mostrar en UI. */
+        fun formatNextAvailableDateTime(lastDiveTimestamp: Long?): String {
+            val nextTs = nextAvailableTimestamp(lastDiveTimestamp) ?: return "Disponible ahora"
+            return SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(nextTs))
+        }
+
+        /**
+         * Valida las reglas de asignación de buzos antes de planificar una faena:
+         * - Puerto abierto (no cerrado por mal clima).
+         * - Buzo habilitado, con puntaje de escuela >= 70 y sin descanso de 24h pendiente.
+         * - Buzo de emergencia distinto del buzo principal.
+         */
+        fun validateDiverAssignment(
+            divers: List<User>,
+            standbyDiver: User?,
+            isPortClosed: Boolean = false,
+            nowMillis: Long = System.currentTimeMillis()
+        ): List<String> {
+            val errors = mutableListOf<String>()
+            if (isPortClosed) {
+                errors.add("Capitanía de Puerto CERRADA por mal clima. No es posible iniciar ni cerrar faenas.")
+            }
+            for (diver in divers) {
+                if (!diver.isEnabled) {
+                    errors.add("Buzo ${diver.name} se encuentra NO HABILITADO para inmersión.")
+                }
+                if (diver.calbucoSchoolScore <= 0) {
+                    errors.add("Buzo ${diver.name} no tiene puntaje o grado de escuela de buceo registrado.")
+                } else if (diver.calbucoSchoolScore < 70) {
+                    errors.add("Buzo ${diver.name} tiene puntaje insuficiente (${diver.calbucoSchoolScore}/100 < 70).")
+                }
+                if (isDiverInRestPeriod(diver.lastDiveTimestamp, nowMillis)) {
+                    val nextAvail = formatNextAvailableDateTime(diver.lastDiveTimestamp)
+                    errors.add("Buzo ${diver.name} en descanso obligatorio de 24 h. Próxima disponibilidad: $nextAvail.")
+                }
+                if (standbyDiver != null && standbyDiver.id == diver.id) {
+                    errors.add("El buzo de emergencia (${standbyDiver.name}) debe ser diferente del buzo principal.")
+                }
+            }
+            if (standbyDiver != null) {
+                if (!standbyDiver.isEnabled) {
+                    errors.add("Buzo de emergencia ${standbyDiver.name} no está habilitado.")
+                }
+                if (isDiverInRestPeriod(standbyDiver.lastDiveTimestamp, nowMillis)) {
+                    val nextAvail = formatNextAvailableDateTime(standbyDiver.lastDiveTimestamp)
+                    errors.add("Buzo de emergencia ${standbyDiver.name} en descanso de 24 h. Próxima disponibilidad: $nextAvail.")
+                }
+            }
+            return errors
+        }
+    }
+
     /**
-     * Evalúa la seguridad global de una operación de buceo contrastando buzos, plantilla y respuestas.
-     *
-     * @param divers Lista de buzos asignados a la operación.
-     * @param items Lista de ítems dinámicos configurados en la plantilla de inspección.
-     * @param answers Mapa de respuestas ingresadas, indexadas por el `itemId`.
-     * @param supervisorName Nombre del supervisor que realiza la inspección.
-     * @return [TrafficLightEvaluation] con el color dictaminado, razones y si la aprobación queda bloqueada.
+     * Evalúa la seguridad global de una operación de buceo contrastando buzos, plantilla,
+     * respuestas, rango de profundidad y estado de Capitanía de Puerto.
      */
     fun evaluateSafety(
         divers: List<User>,
         items: List<TemplateItem>,
         answers: Map<Int, SafetyAnswerInput>,
-        supervisorName: String = "Supervisor de Turno"
+        supervisorName: String = "Supervisor de Turno",
+        depthRange: DepthRange = DepthRange.RANGO_11_20,
+        isPortClosed: Boolean = false,
+        nowMillis: Long = System.currentTimeMillis()
     ): TrafficLightEvaluation {
         val blockingReasons = mutableListOf<String>()
         val warningReasons = mutableListOf<String>()
+
+        // 0. REGLA DE CAPITANÍA DE PUERTO (MAL CLIMA BLOQUEANTE)
+        if (isPortClosed) {
+            blockingReasons.add("Capitanía de Puerto CERRADA por mal clima: faena bloqueada para inicio o cierre.")
+        }
 
         // -------------------------------------------------------------
         // 1. REGLAS MÉDICAS Y DE APTITUD DE LA DOTACIÓN DE BUZOS (ROJO / AMARILLO)
@@ -91,6 +176,17 @@ class SafetyTrafficLightEngine {
         } else {
             for (diver in divers) {
                 val diverLabel = "${diver.name} (RUT: ${diver.rut.ifBlank { "N/A" }})"
+
+                // Estado de habilitación del buzo
+                if (!diver.isEnabled) {
+                    blockingReasons.add("Buzo $diverLabel se encuentra NO HABILITADO para faenas de buceo.")
+                }
+
+                // Regla de descanso obligatorio de 24 horas tras última inmersión
+                if (isDiverInRestPeriod(diver.lastDiveTimestamp, nowMillis)) {
+                    val nextAvail = formatNextAvailableDateTime(diver.lastDiveTimestamp)
+                    blockingReasons.add("Buzo $diverLabel en descanso obligatorio de 24 h. Próxima disponibilidad: $nextAvail.")
+                }
 
                 // Examen Preocupacional vigente (Crítico Bloqueante)
                 if (!diver.preOccupationalExamValid) {
@@ -203,6 +299,25 @@ class SafetyTrafficLightEngine {
                 if (answer.observation.isBlank()) {
                     warningReasons.add("El ítem '${item.questionText}' requiere justificación escrita detallada de la anomalía.")
                 }
+            }
+        }
+
+        // -------------------------------------------------------------
+        // 2.2 REGLA DE PROFUNDIDAD > 20 METROS (EVIDENCIA OBLIGATORIA DE MALETA/EQUIPO)
+        // -------------------------------------------------------------
+        if (depthRange.requiresEquipmentPhoto) {
+            val maletaOrEquipmentPhotoPresent = items.any { item ->
+                val ans = answers[item.id]
+                ans?.hasPhoto == true && (
+                    item.equipmentType == com.example.aquacheck.model.local.entities.CriticalEquipmentType.MALETA_AIRE ||
+                        item.requiresPhoto
+                    )
+            } || answers.values.any { it.hasPhoto }
+
+            if (!maletaOrEquipmentPhotoPresent) {
+                blockingReasons.add(
+                    "Profundidad ${depthRange.label} (>20 m): la fotografía de la maleta o equipo de seguridad es obligatoria. Sin evidencia, la faena no puede cerrarse."
+                )
             }
         }
 

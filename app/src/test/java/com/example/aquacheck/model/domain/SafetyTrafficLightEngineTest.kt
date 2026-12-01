@@ -364,4 +364,86 @@ class SafetyTrafficLightEngineTest {
         assertTrue(result.isApprovalBlocked)
         assertTrue(result.reasons.any { it.contains("FILTROS COMPRESOR se encuentra RECHAZADO") })
     }
+
+    // ─── PRUEBAS REGLAS CRÍTICAS EFT (24h, Puerto Cerrado, Habilitación, >20m) ─
+
+    @Test
+    fun `cuando buzo esta en descanso obligatorio de 24 horas el semaforo bloquea en ROJO`() {
+        val now = 1_700_000_000_000L
+        val diverInRest = validDiver.copy(lastDiveTimestamp = now - (4L * 60L * 60L * 1000L))
+
+        val result = engine.evaluateSafety(
+            divers = listOf(diverInRest),
+            items = listOf(criticalItem),
+            answers = mapOf(criticalItem.id to SafetyAnswerInput(criticalItem.id, AnswerStatus.APROBADO, hasPhoto = true)),
+            nowMillis = now
+        )
+
+        assertEquals(TrafficLightColor.ROJO, result.color)
+        assertTrue(result.isApprovalBlocked)
+        assertTrue(result.reasons.any { it.contains("descanso obligatorio de 24 h") })
+    }
+
+    @Test
+    fun `cuando capitania de puerto esta cerrada por mal clima se bloquea la faena en ROJO`() {
+        val result = engine.evaluateSafety(
+            divers = listOf(validDiver),
+            items = listOf(criticalItem),
+            answers = mapOf(criticalItem.id to SafetyAnswerInput(criticalItem.id, AnswerStatus.APROBADO, hasPhoto = true)),
+            isPortClosed = true
+        )
+
+        assertEquals(TrafficLightColor.ROJO, result.color)
+        assertTrue(result.isApprovalBlocked)
+        assertTrue(result.reasons.any { it.contains("Capitanía de Puerto CERRADA") })
+    }
+
+    @Test
+    fun `cuando buzo no esta habilitado se bloquea en ROJO`() {
+        val disabledDiver = validDiver.copy(isEnabled = false)
+
+        val result = engine.evaluateSafety(
+            divers = listOf(disabledDiver),
+            items = listOf(criticalItem),
+            answers = mapOf(criticalItem.id to SafetyAnswerInput(criticalItem.id, AnswerStatus.APROBADO, hasPhoto = true))
+        )
+
+        assertEquals(TrafficLightColor.ROJO, result.color)
+        assertTrue(result.isApprovalBlocked)
+        assertTrue(result.reasons.any { it.contains("NO HABILITADO") })
+    }
+
+    @Test
+    fun `cuando profundidad supera 20 metros y falta foto de maleta o equipo se bloquea en ROJO`() {
+        val itemNoPhotoFlag = TemplateItem(
+            id = 301,
+            templateId = 1,
+            questionText = "Verificación general de equipo",
+            requiresPhoto = false,
+            importanceLevel = ImportanceLevel.INFORMATIVO,
+            equipmentType = CriticalEquipmentType.NONE
+        )
+
+        val result = engine.evaluateSafety(
+            divers = listOf(validDiver),
+            items = listOf(itemNoPhotoFlag),
+            answers = mapOf(itemNoPhotoFlag.id to SafetyAnswerInput(itemNoPhotoFlag.id, AnswerStatus.APROBADO, hasPhoto = false)),
+            depthRange = com.example.aquacheck.model.local.entities.DepthRange.RANGO_21_30
+        )
+
+        assertEquals(TrafficLightColor.ROJO, result.color)
+        assertTrue(result.isApprovalBlocked)
+        assertTrue(result.reasons.any { it.contains(">20 m") })
+    }
+
+    @Test
+    fun `cuando buzo de emergencia es igual al principal validateDiverAssignment reporta error`() {
+        val errors = SafetyTrafficLightEngine.validateDiverAssignment(
+            divers = listOf(validDiver),
+            standbyDiver = validDiver,
+            isPortClosed = false
+        )
+
+        assertTrue(errors.any { it.contains("debe ser diferente del buzo principal") })
+    }
 }
